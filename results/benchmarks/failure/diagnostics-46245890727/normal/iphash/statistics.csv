@@ -1,0 +1,7 @@
+implementation,algorithm,backend,network_profile,concurrency,victim_policy,victim,target_duration_s,phase,repetitions,req_s_mean,req_s_sd,p50_ms_mean,p50_ms_sd,p95_ms_mean,p95_ms_sd,p99_ms_mean,p99_ms_sd,failed_mean,failed_sd,backend1_mean,backend1_sd,backend2_mean,backend2_sd,backend3_mean,backend3_sd,lb_cpu_percent_mean,lb_cpu_percent_sd,detection_s_mean,detection_s_sd,recovery_s_mean,recovery_s_sd
+haproxy,iphash,docker,normal,50,selected,backend2,14,all,1,599.4100571163809,,5.569994999994776,,102.5405756000012,,1238.5543661199981,,100,,6058,,2355,,0,,21.516918726868777,,2.1147766400000023,,1.1102145389999976,
+haproxy,iphash,docker,normal,50,selected,backend2,14,baseline,1,219.31761095698326,,102.1035690000005,,1342.4679354999967,,2365.1237424500014,,0,,0,,666,,0,,,,,,,
+haproxy,iphash,docker,normal,50,selected,backend2,14,detecting,1,0.0,,,,,,,,50,,0,,0,,0,,,,,,,
+haproxy,iphash,docker,normal,50,selected,backend2,14,down,1,1149.0624797321236,,4.882234500001914,,7.089907100001372,,1025.3531797299984,,50,,4520,,0,,0,,,,,,,
+haproxy,iphash,docker,normal,50,selected,backend2,14,recovering,1,1351.09021482559,,5.440139500002772,,8.58691659999735,,1043.3099444899979,,0,,1500,,0,,0,,,,,,,
+haproxy,iphash,docker,normal,50,selected,backend2,14,restored,1,449.72292636910174,,101.40662999999961,,102.24512049999888,,1025.5533821000026,,0,,38,,1689,,0,,,,,,,

@@ -1,0 +1,7 @@
+implementation,algorithm,backend,network_profile,concurrency,victim_policy,victim,target_duration_s,phase,repetitions,req_s_mean,req_s_sd,p50_ms_mean,p50_ms_sd,p95_ms_mean,p95_ms_sd,p99_ms_mean,p99_ms_sd,failed_mean,failed_sd,backend1_mean,backend1_sd,backend2_mean,backend2_sd,backend3_mean,backend3_sd,lb_cpu_percent_mean,lb_cpu_percent_sd,detection_s_mean,detection_s_sd,recovery_s_mean,recovery_s_sd
+haproxy,rr,docker,loopback,500,backend2,backend2,60,all,1,1439.8391505920524,,117.50439200000073,,1159.420895399995,,2391.378837960006,,667,,32409,,22129,,31975,,44.20390905381262,,2.139831251000004,,2.1362028650000013,
+haproxy,rr,docker,loopback,500,backend2,backend2,60,baseline,1,1523.7981905666209,,116.50005800000685,,1139.6611295000052,,2174.731826089997,,123,,15447,,15313,,15042,,,,,,,
+haproxy,rr,docker,loopback,500,backend2,backend2,60,detecting,1,590.7007851246667,,502.42217849999093,,1761.4962906499998,,2781.972064369998,,111,,472,,34,,758,,,,,,,
+haproxy,rr,docker,loopback,500,backend2,backend2,60,down,1,1259.9885511840635,,13.168170000007251,,1507.7338838500025,,2567.3319247100007,,423,,8329,,0,,7899,,,,,,,
+haproxy,rr,docker,loopback,500,backend2,backend2,60,recovering,1,1202.601139662828,,501.68413500000497,,1539.334265000005,,2602.9921516399972,,3,,1280,,0,,1289,,,,,,,
+haproxy,rr,docker,loopback,500,backend2,backend2,60,restored,1,1604.2720691543466,,119.02385700000195,,1178.2949152000022,,2563.384546939993,,7,,6881,,6782,,6987,,,,,,,

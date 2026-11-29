@@ -140,6 +140,18 @@ def classify(status, body):
     return "invalid_200_body"
 
 
+async def request_outcome(port):
+    try:
+        status, body, _ = await asyncio.wait_for(get(port), 10)
+        return classify(status, body)
+    except asyncio.TimeoutError:
+        return "timeout"
+    except (ValueError, asyncio.LimitOverrunError, asyncio.IncompleteReadError):
+        return "malformed_response"
+    except OSError as exc:
+        return type(exc).__name__
+
+
 def select_victim(requested, algo, probes):
     if requested != "selected":
         return requested
@@ -174,14 +186,7 @@ async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at,
             active += 1
             peak = max(peak, active)
             try:
-                status, body, _ = await asyncio.wait_for(get(port), 10)
-                result = classify(status, body)
-            except asyncio.TimeoutError:
-                result = "timeout"
-            except (ValueError, asyncio.LimitOverrunError, asyncio.IncompleteReadError):
-                result = "malformed_response"
-            except OSError as exc:
-                result = type(exc).__name__
+                result = await request_outcome(port)
             finally:
                 active -= 1
             end = clock()

@@ -14,7 +14,38 @@ on:
 permissions:
   contents: read
 jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    outputs:
+      runtime: ${{ steps.scope.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Test and validate checked-in failure evidence
+        run: |
+          python3 -m unittest discover -s tools/benchmark/tests -v
+          python3 -m py_compile tools/benchmark/*.py tools/benchmark/archive/*.py
+          while read -r folder; do
+            python3 tools/benchmark/failure_report.py --check "$folder"
+          done < <(find results/benchmarks/failure -name 'c*.json' -printf '%h\n' | sort -u)
+      - id: scope
+        name: Check whether runtime inputs changed
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+          REQUEST_FULL: ${{ inputs.full || contains(github.event.pull_request.body, '[run-routed-matrix]') }}
+        run: |
+          runtime=true
+          if [[ "$REQUEST_FULL" != true && -n "$BEFORE" && -n "$AFTER" ]] && git cat-file -e "$BEFORE^{commit}"; then
+            if git diff --quiet "$BEFORE" "$AFTER" -- backends/ network/ 'tools/benchmark/*.py' 'tools/benchmark/*.sh' .github/workflows/failure-benchmark.yml; then
+              runtime=false
+            fi
+          fi
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
   smoke:
+    needs: verify
+    if: needs.verify.outputs.runtime == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

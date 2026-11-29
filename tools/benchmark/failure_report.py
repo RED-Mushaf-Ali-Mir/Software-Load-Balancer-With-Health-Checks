@@ -76,12 +76,18 @@ def summarize(runs):
         ids.add(run["run_id"])
         for row in run["phases"]:
             key = tuple(run[k] for k in dimensions) + (row["phase"],)
-            groups[key].append(row)
+            values = dict(row)
+            if row["phase"] == "all" and "lb_cpu_percent" in run:
+                values.update(lb_cpu_percent=run["lb_cpu_percent"],
+                              detection_s=run["down_s"] - run["stop_s"],
+                              recovery_s=run["up_s"] - run["restart_s"])
+            groups[key].append(values)
     result = []
     for key, rows in sorted(groups.items()):
         summary = dict(zip((*dimensions, "phase"), key), repetitions=len(rows))
-        for metric in ("req_s", "p50_ms", "p95_ms", "p99_ms", "failed", *BACKENDS):
-            values = [row[metric] for row in rows if row[metric] is not None]
+        for metric in ("req_s", "p50_ms", "p95_ms", "p99_ms", "failed", *BACKENDS,
+                       "lb_cpu_percent", "detection_s", "recovery_s"):
+            values = [row[metric] for row in rows if row.get(metric) is not None]
             summary[metric + "_mean"] = mean(values) if values else None
             summary[metric + "_sd"] = stdev(values) if len(values) > 1 else None
         result.append(summary)
@@ -161,9 +167,64 @@ Phase totals use request completion time. Rates and latency percentiles use succ
     (folder / "dashboard.html").write_text(html + "".join(sections) + "</html>\n")
 
 
+def matrix_report(folder):
+    """Summarize a reviewed three-profile matrix. Matplotlib is only needed here."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    runs = []
+    for path in sorted(folder.rglob("c*-r*.json")):
+        run = json.loads(path.read_text())
+        validate(run, path.with_suffix(".csv"))
+        runs.append(run)
+    rows = summarize(runs)
+    totals = [row for row in rows if row["phase"] == "all"]
+    profiles = ("normal", "delay", "bandwidth")
+    algorithms = ("rr", "leastconn", "iphash")
+    expected = {(p, a, c, r) for p in profiles for a in algorithms
+                for c in (50, 200, 500) for r in (1, 2, 3)}
+    actual = {(r["network_profile"], r["algorithm"], r["concurrency"], r["repetition"]) for r in runs}
+    if actual != expected or len(runs) != len(expected):
+        raise ValueError("Expected exactly three repetitions of all 27 routed configurations")
+    if any(r["target_duration_s"] != 60 or r["backend"] != "docker" or r["victim"] != "backend2"
+           or r["implementation"] != "haproxy" or r["victim_policy"] != "backend2" for r in runs):
+        raise ValueError("Unexpected routed workload identity")
+    with (folder / "statistics.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+    fig, axes = plt.subplots(2, 3, figsize=(12, 6), sharex=True, sharey="row", layout="constrained")
+    for col, algorithm in enumerate(algorithms):
+        for i, metric in enumerate(("req_s", "p95_ms")):
+            ax = axes[i, col]
+            for profile in profiles:
+                selected = sorted((r for r in totals if r["algorithm"] == algorithm
+                                   and r["network_profile"] == profile), key=lambda r: r["concurrency"])
+                ax.errorbar([r["concurrency"] for r in selected], [r[metric+"_mean"] for r in selected],
+                            yerr=[r[metric+"_sd"] for r in selected], marker="o", capsize=4, label=profile)
+            ax.grid(axis="y", alpha=.2)
+            ax.set_xticks([50, 200, 500])
+        axes[0,col].set_title({"rr":"Round robin","leastconn":"Least connections","iphash":"Source hash"}[algorithm])
+        axes[1,col].set_xlabel("Concurrent clients")
+    axes[0,0].set_ylabel("Successful requests/s")
+    axes[1,0].set_ylabel("p95 latency (ms)")
+    axes[0,0].legend()
+    fig.suptitle("Routed HAProxy failure trials · mean ± sample SD across three runs")
+    fig.savefig(folder / "performance.png", dpi=160)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--check", action="store_true", help="Validate without rewriting outputs")
+    parser.add_argument("--matrix", action="store_true", help="Validate the full routed matrix, summarize and plot (requires matplotlib)")
     args = parser.parse_args()
-    render(args.folder, args.check)
+    if args.matrix and args.check:
+        parser.error("--matrix writes results; use --check alone for read-only validation")
+    if args.matrix:
+        matrix_report(args.folder)
+    else:
+        render(args.folder, args.check)

@@ -106,3 +106,5 @@ The submitted Docker measurements cover all nine algorithm/concurrency combinati
 The maintained runner defaults to port 8081. Its JSON records actual measurement duration and command completion timestamps. The 60-second schedule, stop at 30 seconds and restart at 45 seconds are targets. New per-run names include concurrency and repetition. Use the short smoke test before requesting the routed matrix. [Runner commands and inventory](../../tools/benchmark/README.md) · [Measurement definitions](../../docs/benchmark/methodology.md)
 
 The automated, experiments, reports and failure/local-94893500 directories preserve earlier checkout data. Their schemas and environments differ from the routed suite. The submitted-46240895411 directory remains the original published loopback dataset.
+
+[500-client diagnosis and selected-source failover](failure/diagnostics-46245890727/README.md)

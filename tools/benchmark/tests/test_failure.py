@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import json
 import subprocess
@@ -6,7 +7,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import patch, Mock
+from unittest.mock import AsyncMock, patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import failure
@@ -19,6 +20,13 @@ class Measurements(unittest.TestCase):
             self.assertEqual(failure.classify(code, "Hello from backend1"), f"http_{code}")
         self.assertEqual(failure.classify(200, "backend1"), "invalid_200_body")
         self.assertEqual(failure.classify(200, "Hello from backend1"), "backend1")
+
+    def test_transport_categories(self):
+        for error, expected in ((TimeoutError(), "timeout"), (ValueError(), "malformed_response"),
+                                (ConnectionRefusedError(), "ConnectionRefusedError"),
+                                (ConnectionResetError(), "ConnectionResetError")):
+            with patch.object(failure, "get", AsyncMock(side_effect=error)):
+                self.assertEqual(asyncio.run(failure.request_outcome(1)), expected)
 
     def test_trace_spans_down_boundary(self):
         data = dict(measurement_epoch_s=1000, phases=[{}, dict(phase="detecting",start_s=30,end_s=33),

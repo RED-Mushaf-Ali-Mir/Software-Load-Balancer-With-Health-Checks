@@ -29,3 +29,5 @@ The 14-second smoke run stops at 3 seconds and restarts at 9. Omit `--smoke` for
 | experiment.py.bak | Local editor backup, retained in the originating checkout. |
 
 The submitted loopback measurements, local development history and new routed measurements have separate directories. [Results](../../results/benchmarks/README.md) · [Methodology](../../docs/benchmark/methodology.md)
+
+To rebuild the combined plot and means/SD from a downloaded, complete routed result tree, use `python3 tools/benchmark/failure_report.py --matrix PATH` in a Python environment with Matplotlib. The standard runner, validator, per-run HTML and unit tests use the standard library.
