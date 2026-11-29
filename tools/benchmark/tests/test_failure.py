@@ -1,4 +1,3 @@
-import asyncio
 import csv
 import json
 import subprocess
@@ -20,6 +19,13 @@ class Measurements(unittest.TestCase):
             self.assertEqual(failure.classify(code, "Hello from backend1"), f"http_{code}")
         self.assertEqual(failure.classify(200, "backend1"), "invalid_200_body")
         self.assertEqual(failure.classify(200, "Hello from backend1"), "backend1")
+
+    def test_trace_spans_down_boundary(self):
+        data = dict(measurement_epoch_s=1000, phases=[{}, dict(phase="detecting",start_s=30,end_s=33),
+                                                        dict(phase="down",start_s=33,end_s=45)])
+        trace = failure.trace_errors(["SLBERR 1032 950 400 503 backend2 SC 3"], data)
+        self.assertEqual(trace, [dict(phase="down",accepted_phase="detecting",status=503,
+                                      server="backend2",termination="SC",retries="3",count=1)])
 
     def test_selection(self):
         self.assertEqual(failure.select_victim("backend2", "rr", []), "backend2")

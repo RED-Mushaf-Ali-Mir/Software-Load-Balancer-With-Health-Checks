@@ -41,7 +41,7 @@ jobs:
       - name: Run a short routed smoke trial
         run: sudo tools/benchmark/routed.sh normal --smoke --algo iphash --victim selected --concurrency 50
       - name: Reproduce the 500-client round robin scenario on loopback
-        run: python3 tools/benchmark/failure.py --algo rr --concurrency 500
+        run: python3 tools/benchmark/failure.py --algo rr --concurrency 500 --trace-errors
       - name: Verify actual selected-backend failover over 60 seconds
         run: python3 tools/benchmark/failure.py --algo iphash --victim selected --concurrency 50
       - uses: actions/upload-artifact@v4

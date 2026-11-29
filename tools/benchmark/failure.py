@@ -151,6 +151,7 @@ def select_victim(requested, algo, probes):
 async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at, restart_at):
     clock = time.monotonic
     start = clock()
+    epoch = time.time()
     samples = []
     active = peak = 0
     observations = []
@@ -266,7 +267,7 @@ async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at,
         raise RuntimeError(f"Observed DOWN victim served a new request: {down_starts}")
     restored = Counter(result for end, _, result, begin in samples
                        if begin >= events["up_s"] and result in NAMES)
-    return dict(restored_window_routes=dict(restored), duration_s=wall, scheduled_stop_s=stop_at, scheduled_restart_s=restart_at,
+    return dict(measurement_epoch_s=epoch, restored_window_routes=dict(restored), duration_s=wall, scheduled_stop_s=stop_at, scheduled_restart_s=restart_at,
                 health_transitions=transitions, down_window_routes=dict(down_starts),
                 errors_by_observation=[dict(observation=i, category=k, count=v)
                                        for (i,k),v in sorted(error_states.items())],
@@ -276,6 +277,27 @@ async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at,
                 min_sampled_in_flight=min(n for t,n,_ in observations if t >= 1),
                 max_monitor_gap_s=max(b[0]-a[0] for a,b in zip(observations, observations[1:])),
                 lb_cpu_percent=cpu, **events, phases=rows)
+
+
+def trace_errors(lines, data):
+    """Group HAProxy-side outcomes by estimated completion time on its wall clock."""
+    counts = Counter()
+    windows = data["phases"][1:]
+    for line in lines:
+        if not line.startswith("SLBERR "):
+            continue
+        _, seconds, millis, total_ms, status, server, termination, retries = line.split()
+        if int(status) < 500:
+            continue
+        accepted = int(seconds) + int(millis) / 1000 - data["measurement_epoch_s"]
+        accepted_phase = next((w["phase"] for w in windows if w["start_s"] <= accepted < w["end_s"]), "outside")
+        elapsed = accepted + int(total_ms) / 1000
+        for window in windows:
+            if window["start_s"] <= elapsed < window["end_s"]:
+                counts[(window["phase"], accepted_phase, status, server, termination, retries)] += 1
+                break
+    return [dict(phase=phase, accepted_phase=accepted_phase, status=int(code), server=server, termination=term, retries=retries, count=count)
+            for (phase, accepted_phase, code, server, term, retries), count in sorted(counts.items())]
 
 
 async def run(args):
@@ -310,9 +332,15 @@ async def run(args):
         for i,(host,p) in enumerate(UPSTREAMS):
             cfg = cfg.replace(f"127.0.0.1:{9001+i} check", f"{host}:{p} check")
         cfg = cfg.replace('bind "127.0.0.1:', f'bind "{FRONTEND}:')
+        logs = None
+        if args.trace_errors:
+            cfg = cfg.replace("global\n", "global\n    log stdout format raw local0\n")
+            cfg = cfg.replace("    mode http", "    mode http\n    log global\n    option dontlog-normal"
+                              "\n    log-format SLBERR\\ %Ts\\ %ms\\ %Tt\\ %ST\\ %s\\ %ts\\ %rc")
+            logs = stack.enter_context((tmp / "errors.log").open("wb"))
         config = tmp / "haproxy.cfg"
         config.write_text(cfg)
-        proc = subprocess.Popen([*(["ip", "netns", "exec", "lb"] if anchors else []), "haproxy", "-db", "-f", config], env=dict(os.environ, SLB_PORT=str(args.port)))
+        proc = subprocess.Popen([*(["ip", "netns", "exec", "lb"] if anchors else []), "haproxy", "-db", "-f", config], stdout=logs, env=dict(os.environ, SLB_PORT=str(args.port)))
         stack.callback(proc.wait)
         stack.callback(proc.terminate)
         duration, stop_at, restart_at = (14, 3, 9) if args.smoke else (60, 30, 45)
@@ -324,11 +352,16 @@ async def run(args):
                         status, body, _ = await asyncio.wait_for(get(args.port), 4)
                         probes.append(classify(status, body))
                 victim = select_victim(args.victim, args.algo, probes)
+                log_offset = logs.tell() if logs else 0
                 started = datetime.now(timezone.utc).isoformat()
                 try:
                     data = await measure(lab, args.port, stats, proc.pid, c, victim, duration, stop_at, restart_at)
                 finally:
                     await ready(args.port, stats)
+                if logs:
+                    with (tmp / "errors.log").open("rb") as stream:
+                        stream.seek(log_offset)
+                        data["haproxy_error_trace"] = trace_errors((line.decode() for line in stream), data)
                 if args.victim == "selected" and not data["restored_window_routes"].get(victim):
                     raise RuntimeError("Selected backend did not resume serving this source")
                 data.update(backend=args.backend, algorithm=args.algo, target_duration_s=duration,
@@ -360,5 +393,6 @@ if __name__ == "__main__":
                         help="Use selected for the backend serving this source IP with iphash")
     parser.add_argument("--repeats", type=int, default=1, help="Independent stop/restore cycles per concurrency")
     parser.add_argument("--smoke", action="store_true", help="14 seconds, stop at 3 and restart at 9")
+    parser.add_argument("--trace-errors", action="store_true", help="Summarize HAProxy-side server, retries and termination state for 5xx responses")
     parser.add_argument("--routed", type=Path, help="Runtime context created by routed.sh")
     asyncio.run(run(parser.parse_args()))

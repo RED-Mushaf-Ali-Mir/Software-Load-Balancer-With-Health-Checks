@@ -70,7 +70,7 @@ python3 tools/benchmark/failure.py --backend docker --algo rr
 ```
 
 The runner creates three temporary Nginx containers on loopback ports 19001–19003
-and HAProxy on 8080. Use `--port 8081` for side-by-side operation, or
+and HAProxy on 8081. Use `--port 8080` for the alternate frontend, or
 `SLB_PORT=8080 haproxy -db -f backends/haproxy/haproxy.cfg` when starting
 HAProxy directly. Its default frontend remains 8081. The configs close HTTP
 connections and check for HTTP 200 every second, with three failures to go
@@ -97,10 +97,7 @@ socket and do not count as workload requests. The dashboard generator
 checks CSV/JSON agreement, phase totals and latency ordering.
 
 `--backend local` uses the project's asyncio development backends with the same
-delays. Docker and local results are labeled separately. The Docker failure
-benchmark workflow runs each algorithm on its own GitHub-hosted runner and
-uploads the measurements. These are loopback measurements for one run per
-configuration; network-namespace and netem trials are separate experiments.
+delays. Docker and local results are labeled separately. CI runs Docker interface checks, a routed smoke trial, a 500-client loopback diagnosis, and a selected-victim source-hash trial. The full routed matrix is opt-in.
 
 The submitted Docker measurements cover all nine algorithm/concurrency combinations. [Results and dashboards](failure/submitted-46240895411/README.md)
 
