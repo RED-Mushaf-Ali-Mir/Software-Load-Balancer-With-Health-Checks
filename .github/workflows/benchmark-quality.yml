@@ -1,0 +1,37 @@
+name: Benchmark code quality
+on:
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - 'tools/benchmark/**'
+      - 'backends/**'
+      - '.github/workflows/benchmark-quality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python compilation and unit tests
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = [*Path('src').rglob('*.py'), *Path('tools').rglob('*.py'), *Path('backends').rglob('*.py')]
+          for file in files:
+              compile(file.read_bytes(), str(file), 'exec')
+          print(f'Validated syntax for {len(files)} Python files')
+          PY
+          python3 -m unittest discover -s tools/benchmark/tests -v
+      - name: Shell syntax
+        run: |
+          while IFS= read -r -d '' file; do bash -n "$file"; done < <(find scripts network tools -name '*.sh' -type f -print0)
+        shell: bash
+      - name: Historical report consistency
+        run: |
+          python3 tools/benchmark/failure_report.py results/benchmarks/failure/submitted-46240895411/rr --check
