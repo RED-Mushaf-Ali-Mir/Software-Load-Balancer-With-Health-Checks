@@ -14,7 +14,6 @@ tools/benchmark/
   failure.py, failure_report.py  timed workload, validation, statistics, plots
   routed.sh, verify_backends.py  lab orchestration and published-port checks
   experiment.py, experiment_report.py, graphs_v2.py   steady-state comparisons and reports
-  batch.py, run.py, report.py    ApacheBench tools
   tests/, archive/, README.md
 docs/benchmark/                  methodology and handoff
 results/benchmarks/

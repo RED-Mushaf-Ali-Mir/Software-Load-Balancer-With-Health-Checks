@@ -21,9 +21,10 @@ The 14-second smoke run stops at 3 seconds and restarts at 9. Omit `--smoke` for
 | tests/test_failure.py | Active regression checks for metrics, ordering, cleanup and identity. |
 | experiment.py | Active alternating Python vs HAProxy baseline. Source of shared algorithm names and percentile function. |
 | experiment_report.py, graphs_v2.py | Active text and HTML views of baseline experiments; distinct input schema from failure.py. |
-| run.py, batch.py, report.py | Active ApacheBench CLI, batch driver and report for the older automated-summary CSVs. batch calls run; report imports its parser. |
 | archive/experiment_failure.py.txt | Preserved local prototype, byte-for-byte. It addressed named existing containers; the maintained runner creates its own. |
 
 The submitted loopback measurements, local development history and new routed measurements have separate directories. Superseded tutorial scripts and regenerable old HTML previews were removed from the active tree; historical datasets remain in Git. [Results](../../results/benchmarks/README.md) · [Methodology](../../docs/benchmark/methodology.md)
 
 To rebuild the combined plot and means/SD from a downloaded, complete routed result tree, use `python3 tools/benchmark/failure_report.py --matrix PATH` in a Python environment with Matplotlib. The standard runner, validator, per-run HTML and unit tests use the standard library.
+
+The older ApacheBench wrapper scripts were retired after the timed `experiment.py` and `failure.py` workflows replaced them. Historical ApacheBench text and CSV results remain in `results/benchmarks/` for reference.
