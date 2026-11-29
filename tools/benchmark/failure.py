@@ -260,6 +260,8 @@ async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at,
     accepted = [s for t, _, s in observations if t >= 1]
     down_starts = Counter(result for end, _, result, begin in samples
                           if begin >= events["down_s"] and end < events["restart_s"] and result in NAMES)
+    if not down_starts:
+        raise RuntimeError("No successful new request demonstrated failover during DOWN")
     if down_starts[victim]:
         raise RuntimeError(f"Observed DOWN victim served a new request: {down_starts}")
     return dict(duration_s=wall, scheduled_stop_s=stop_at, scheduled_restart_s=restart_at,
@@ -321,8 +323,10 @@ async def run(args):
                         probes.append(classify(status, body))
                 victim = select_victim(args.victim, args.algo, probes)
                 started = datetime.now(timezone.utc).isoformat()
-                data = await measure(lab, args.port, stats, proc.pid, c, victim, duration, stop_at, restart_at)
-                await ready(args.port, stats)
+                try:
+                    data = await measure(lab, args.port, stats, proc.pid, c, victim, duration, stop_at, restart_at)
+                finally:
+                    await ready(args.port, stats)
                 data.update(backend=args.backend, algorithm=args.algo, target_duration_s=duration,
                             implementation="haproxy", network_profile=context["profile"] if anchors else "loopback",
                             repetition=repeat, run_id=f"{out.name}-c{c}-r{repeat}", victim=victim,

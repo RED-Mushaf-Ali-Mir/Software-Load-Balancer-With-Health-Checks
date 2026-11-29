@@ -49,7 +49,7 @@ jobs:
   routed:
     needs: smoke
     if: >-
-      ${{ inputs.full || (github.event.action == 'opened' && contains(github.event.pull_request.body, '[run-routed-matrix]')) }}
+      ${{ inputs.full || contains(github.event.pull_request.body, '[run-routed-matrix]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
