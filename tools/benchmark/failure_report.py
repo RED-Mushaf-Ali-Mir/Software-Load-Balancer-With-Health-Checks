@@ -3,7 +3,7 @@ import argparse
 import csv
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from statistics import mean, stdev
 from html import escape
 from pathlib import Path
@@ -26,7 +26,12 @@ def validate(data, csv_path):
                 and data["scheduled_restart_s"] <= data["restart_s"]
                 and data["stop_s"] < data["down_s"] < data["restart_s"] < data["up_s"] < data["duration_s"]):
             raise ValueError("Invalid event ordering")
-        if sum(entry["count"] for entry in data["errors_by_observation"]) != rows[0]["failed"]:
+        observed = Counter()
+        for item in data["errors_by_observation"]:
+            if not 0 <= item["observation"] < len(data["health_transitions"]):
+                raise ValueError("Unknown health observation")
+            observed[item["category"]] += item["count"]
+        if observed != Counter(rows[0]["errors"]):
             raise ValueError("Observed health/error totals disagree")
     for row, record in zip(rows, exported):
         for key, value in row.items():
@@ -35,6 +40,8 @@ def validate(data, csv_path):
                 raise ValueError(f"CSV differs from JSON: {csv_path} {row['phase']} {key}")
         if sum(row[b] for b in BACKENDS) != row["successful"] or sum(row["errors"].values()) != row["failed"]:
             raise ValueError(f"Request counts disagree in {csv_path}")
+        if row["end_s"] <= row["start_s"] or any(row[k] < 0 for k in (*BACKENDS, "successful", "failed")):
+            raise ValueError(f"Invalid phase counts or boundaries in {csv_path}")
         if not math.isclose(row["req_s"] * (row["end_s"] - row["start_s"]), row["successful"]):
             raise ValueError(f"Throughput disagrees with count in {csv_path}")
         if row["successful"] and not 0 <= row["p50_ms"] <= row["p95_ms"] <= row["p99_ms"]:
@@ -42,6 +49,11 @@ def validate(data, csv_path):
     if ([r["start_s"] for r in rows[1:]] != [0] + [r["end_s"] for r in rows[1:-1]]
             or rows[-1]["end_s"] != data["duration_s"]):
         raise ValueError(f"Phase boundaries disagree in {csv_path}")
+    phase_errors = Counter()
+    for row in rows[1:]:
+        phase_errors.update(row["errors"])
+    if phase_errors != Counter(rows[0]["errors"]):
+        raise ValueError("Phase error categories do not reconcile")
     for key in (*BACKENDS, "successful", "failed"):
         if rows[0][key] != sum(row[key] for row in rows[1:]):
             raise ValueError(f"Phase totals disagree in {csv_path}: {key}")
@@ -77,11 +89,16 @@ def summarize(runs):
 
 
 def render(folder, check_only=False):
+    files = sorted(folder.glob("c*.json"), key=lambda p: (int(p.stem[1:].split("-")[0]), p.stem))
+    if not files:
+        raise ValueError(f"No run files in {folder}")
     sections = []
     runs = []
-    for path in sorted(folder.glob("c*.json"), key=lambda p: (int(p.stem[1:].split("-")[0]), p.stem)):
+    for path in files:
         data = json.loads(path.read_text())
         validate(data, path.with_suffix(".csv"))
+        if check_only:
+            continue
         if "victim" in data:
             runs.append(data)
         cells = ("phase", "start_s", "end_s", "req_s", "p50_ms", "p95_ms", "p99_ms",
@@ -118,8 +135,6 @@ def render(folder, check_only=False):
             f"{timeline}<div><table>{table}</table></div><p><a href='{path.stem}.csv'>Phase CSV</a> · "
             f"<a href='{path.name}'>Full metrics (JSON)</a></p></section>"
         )
-    if not sections:
-        raise ValueError(f"No run files in {folder}")
     if check_only:
         return
     if any(parent.name == "submitted-46240895411" for parent in (folder, *folder.parents)):

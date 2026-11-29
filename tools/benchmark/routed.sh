@@ -47,6 +47,11 @@ for i in 1 2 3; do
   ip netns exec "$ns" sysctl -q -w net.ipv4.ip_forward=1
   ip -n r2 route add "10.10.4.$base/30" via "10.10.3.$((10+i))"
 done
+ip -n r1 route add 10.10.4.0/24 via 10.10.12.2
+for host in 10.10.4.2 10.10.4.6 10.10.4.10; do
+  ip netns exec client ping -c 1 -W 2 "$host"
+  ip netns exec lb ping -c 1 -W 2 "$host"
+done
 network/netem.sh "$profile" backend1
 network/netem.sh status backend1
 python3 -c 'import json,sys; print(json.dumps(dict(profile=sys.argv[1],anchors=sys.argv[2:])))' "$profile" "${anchors[@]}" > "$tmp/context.json"
