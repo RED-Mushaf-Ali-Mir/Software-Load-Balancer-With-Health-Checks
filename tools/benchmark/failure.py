@@ -37,7 +37,7 @@ class Lab:
         self.processes = {}
 
     def create(self):
-        if self.mode == "docker":
+        if self.mode == "docker" and not self.anchors:
             subprocess.run(["docker", "build", "-f", "backends/nginx/dockerfile",
                             "-t", self.prefix, "backends/nginx"], cwd=ROOT, check=True)
             self.stack.callback(subprocess.run, ["docker", "image", "rm", self.prefix], check=False)
@@ -46,7 +46,7 @@ class Lab:
                 name = self.prefix + "-" + NAMES[i]
                 subprocess.run(["docker", "create", "--name", name, *self.network_args(i),
                                 "-e", f"BACKEND_NAME={NAMES[i]}", "-e", f"DELAY_MS={delay}",
-                                self.prefix], check=True)
+                                os.environ["SLB_IMAGE"] if self.anchors else self.prefix], check=True)
                 self.stack.callback(subprocess.run, ["docker", "rm", "-f", name], check=False)
             else:
                 self.stack.callback(self.stop, i)
@@ -264,7 +264,9 @@ async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at,
         raise RuntimeError("No successful new request demonstrated failover during DOWN")
     if down_starts[victim]:
         raise RuntimeError(f"Observed DOWN victim served a new request: {down_starts}")
-    return dict(duration_s=wall, scheduled_stop_s=stop_at, scheduled_restart_s=restart_at,
+    restored = Counter(result for end, _, result, begin in samples
+                       if begin >= events["up_s"] and result in NAMES)
+    return dict(restored_window_routes=dict(restored), duration_s=wall, scheduled_stop_s=stop_at, scheduled_restart_s=restart_at,
                 health_transitions=transitions, down_window_routes=dict(down_starts),
                 errors_by_observation=[dict(observation=i, category=k, count=v)
                                        for (i,k),v in sorted(error_states.items())],
@@ -327,6 +329,8 @@ async def run(args):
                     data = await measure(lab, args.port, stats, proc.pid, c, victim, duration, stop_at, restart_at)
                 finally:
                     await ready(args.port, stats)
+                if args.victim == "selected" and not data["restored_window_routes"].get(victim):
+                    raise RuntimeError("Selected backend did not resume serving this source")
                 data.update(backend=args.backend, algorithm=args.algo, target_duration_s=duration,
                             implementation="haproxy", network_profile=context["profile"] if anchors else "loopback",
                             repetition=repeat, run_id=f"{out.name}-c{c}-r{repeat}", victim=victim,

@@ -5,7 +5,14 @@ case "${1:-}" in normal|delay|bandwidth) profile=$1; shift;; *) echo 'Usage: sud
 if [[ $EUID != 0 ]]; then echo 'This launcher requires root, Docker and iproute2.' >&2; exit 1; fi
 # A private network and mount namespace prevents collisions with teammates' labs.
 if [[ ${SLB_ROUTED_INNER:-} != "$$" ]]; then
-  exec unshare --net --mount --propagation private bash -c 'export SLB_ROUTED_INNER=$$; exec "$@"' bash "$0" "$profile" "$@"
+  # Build before isolation: Docker BuildKit authenticates using host DNS.
+  SLB_IMAGE="slb-routed-$(cat /proc/sys/kernel/random/uuid)"
+  export SLB_IMAGE
+  project=$(cd "$(dirname "$0")/../.." && pwd)
+  docker build -t "$SLB_IMAGE" -f "$project/backends/nginx/dockerfile" "$project/backends/nginx"
+  trap 'docker image rm "$SLB_IMAGE" >/dev/null' EXIT
+  unshare --net --mount --propagation private bash -c 'export SLB_ROUTED_INNER=$$; exec "$@"' bash "$0" "$profile" "$@"
+  exit
 fi
 cd "$(dirname "$0")/../.."
 mkdir -p /run/netns
@@ -27,7 +34,7 @@ trap cleanup EXIT
 for i in 1 2 3; do
   ns=backend$i
   base=$((4*(i-1)))
-  id=$(docker run --network none -d alpine:3.22 sleep infinity)
+  id=$(docker run --network none -d "$SLB_IMAGE" sleep infinity)
   anchors+=("$id")
   pid=$(docker inspect --format '{{.State.Pid}}' "$id")
   ip -n "$ns" link add app0 type veth peer name app1
