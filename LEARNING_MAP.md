@@ -12,3 +12,5 @@ Read the [team contract](docs/interfaces.md) first. Use a single run's JSON and 
 8. [benchmark](tools/benchmark/experiment.py) compares steady-state Python and HAProxy GET handling. The [historical results](results/benchmarks/failure/submitted-46240895411/README.md) document the separate HAProxy failure workload.
 
 [Runnable commands](tools/benchmark/README.md) · [Measurement definitions](docs/benchmark/methodology.md) · [Results index](results/benchmarks/README.md)
+
+For the final data, start with the [routed plot and matrix](results/benchmarks/failure/routed-46245670337/README.md), then trace one example through the [instrumented 500-client JSON](results/benchmarks/failure/diagnostics-46245890727/loopback/rr/c500-r1.json).

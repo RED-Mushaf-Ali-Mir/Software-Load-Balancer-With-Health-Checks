@@ -1,0 +1,197 @@
+{
+  "restored_window_routes": {
+    "backend1": 1213,
+    "backend2": 1204,
+    "backend3": 1172
+  },
+  "duration_s": 60.01281356700002,
+  "scheduled_stop_s": 30,
+  "scheduled_restart_s": 45,
+  "health_transitions": [
+    {
+      "t_s": 0.000517171000012695,
+      "health": {
+        "backend1": "UP",
+        "backend2": "UP",
+        "backend3": "UP"
+      }
+    },
+    {
+      "t_s": 30.306919163999993,
+      "health": {
+        "backend1": "UP",
+        "backend2": "UP 2/3",
+        "backend3": "UP"
+      }
+    },
+    {
+      "t_s": 31.31594447399999,
+      "health": {
+        "backend1": "UP",
+        "backend2": "UP 1/3",
+        "backend3": "UP"
+      }
+    },
+    {
+      "t_s": 32.32645534699998,
+      "health": {
+        "backend1": "UP",
+        "backend2": "DOWN",
+        "backend3": "UP"
+      }
+    },
+    {
+      "t_s": 45.377689352999994,
+      "health": {
+        "backend1": "UP",
+        "backend2": "UP",
+        "backend3": "UP"
+      }
+    }
+  ],
+  "down_window_routes": {
+    "backend1": 1152,
+    "backend3": 1103
+  },
+  "errors_by_observation": [
+    {
+      "observation": 0,
+      "category": "http_502",
+      "count": 11
+    },
+    {
+      "observation": 3,
+      "category": "http_503",
+      "count": 48
+    }
+  ],
+  "frontend_sessions_p50": 50.0,
+  "frontend_sessions_p05": 49.0,
+  "concurrency": 50,
+  "peak_in_flight": 50,
+  "min_sampled_in_flight": 50,
+  "max_monitor_gap_s": 0.10260131500001535,
+  "lb_cpu_percent": 5.615467430530703,
+  "stop_s": 30.003971967000012,
+  "stop_completed_s": 30.075024936999995,
+  "down_s": 32.326459951000004,
+  "restart_s": 45.07470218100002,
+  "restart_completed_s": 45.15655557600002,
+  "up_s": 45.37769443899998,
+  "phases": [
+    {
+      "phase": "all",
+      "start_s": 0,
+      "end_s": 60.01281356700002,
+      "successful": 13449,
+      "failed": 59,
+      "req_s": 224.10214087005187,
+      "backend1": 4914,
+      "backend2": 3661,
+      "backend3": 4874,
+      "p50_ms": 101.24384299999178,
+      "p95_ms": 501.5948944000115,
+      "p99_ms": 501.93150008001567,
+      "errors": {
+        "http_502": 11,
+        "http_503": 48
+      }
+    },
+    {
+      "phase": "baseline",
+      "start_s": 0,
+      "end_s": 30.003971967000012,
+      "successful": 7322,
+      "failed": 0,
+      "req_s": 244.03435678626585,
+      "backend1": 2457,
+      "backend2": 2448,
+      "backend3": 2417,
+      "p50_ms": 101.27573499998732,
+      "p95_ms": 501.57951715001445,
+      "p99_ms": 501.9302937700084,
+      "errors": {}
+    },
+    {
+      "phase": "detecting",
+      "start_s": 30.003971967000012,
+      "end_s": 32.326459951000004,
+      "successful": 162,
+      "failed": 11,
+      "req_s": 69.75278284152388,
+      "backend1": 58,
+      "backend2": 8,
+      "backend3": 96,
+      "p50_ms": 501.10269750001635,
+      "p95_ms": 501.781088900006,
+      "p99_ms": 502.32731238999634,
+      "errors": {
+        "http_502": 11
+      }
+    },
+    {
+      "phase": "down",
+      "start_s": 32.326459951000004,
+      "end_s": 45.07470218100002,
+      "successful": 2257,
+      "failed": 48,
+      "req_s": 177.04401589488756,
+      "backend1": 1152,
+      "backend2": 0,
+      "backend3": 1105,
+      "p50_ms": 1.6865210000105435,
+      "p95_ms": 501.67162500000586,
+      "p99_ms": 501.9613440799958,
+      "errors": {
+        "http_503": 48
+      }
+    },
+    {
+      "phase": "recovering",
+      "start_s": 45.07470218100002,
+      "end_s": 45.37769443899998,
+      "successful": 69,
+      "failed": 0,
+      "req_s": 227.72859100581033,
+      "backend1": 34,
+      "backend2": 0,
+      "backend3": 35,
+      "p50_ms": 501.16130100002465,
+      "p95_ms": 502.19014059999836,
+      "p99_ms": 502.8181133999942,
+      "errors": {}
+    },
+    {
+      "phase": "restored",
+      "start_s": 45.37769443899998,
+      "end_s": 60.01281356700002,
+      "successful": 3639,
+      "failed": 0,
+      "req_s": 248.6484714045021,
+      "backend1": 1213,
+      "backend2": 1205,
+      "backend3": 1221,
+      "p50_ms": 101.1674939999807,
+      "p95_ms": 501.535854999986,
+      "p99_ms": 501.8470510400107,
+      "errors": {}
+    }
+  ],
+  "backend": "docker",
+  "algorithm": "rr",
+  "target_duration_s": 60,
+  "implementation": "haproxy",
+  "network_profile": "bandwidth",
+  "repetition": 2,
+  "run_id": "docker-33fc9402-c50-r2",
+  "victim": "backend2",
+  "victim_policy": "backend2",
+  "preflight_routes": [
+    "backend2"
+  ],
+  "timestamp": "2026-11-29T09:12:22.474008+00:00",
+  "kernel": "7.0.0-1020-azure",
+  "fd_limit": 1024,
+  "cpu_count": 4,
+  "postflight_all_up": true
+}

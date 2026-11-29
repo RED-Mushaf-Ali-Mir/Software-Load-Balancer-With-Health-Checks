@@ -108,3 +108,5 @@ The maintained runner defaults to port 8081. Its JSON records actual measurement
 The automated, experiments, reports and failure/local-94893500 directories preserve earlier checkout data. Their schemas and environments differ from the routed suite. The submitted-46240895411 directory remains the original published loopback dataset.
 
 [500-client diagnosis and selected-source failover](failure/diagnostics-46245890727/README.md)
+
+[Complete routed matrix, aggregate plot, CSVs and nine dashboards](failure/routed-46245670337/README.md)
