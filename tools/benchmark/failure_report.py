@@ -3,6 +3,8 @@ import argparse
 import csv
 import json
 import math
+from collections import defaultdict
+from statistics import mean, stdev
 from html import escape
 from pathlib import Path
 
@@ -16,6 +18,16 @@ def validate(data, csv_path):
         exported = list(csv.DictReader(stream))
     if [r["phase"] for r in rows] != list(PHASES) or len(exported) != len(rows):
         raise ValueError(f"Missing phases in {csv_path}")
+    if "victim" in data:
+        if any(record.get(k) != data[k] for record in exported for k in ("run_id","victim")):
+            raise ValueError("CSV run identity mismatch")
+        if not (data["scheduled_stop_s"] <= data["stop_s"] <= data["stop_completed_s"]
+                <= data["restart_s"] <= data["restart_completed_s"]
+                and data["scheduled_restart_s"] <= data["restart_s"]
+                and data["stop_s"] < data["down_s"] < data["restart_s"] < data["up_s"] < data["duration_s"]):
+            raise ValueError("Invalid event ordering")
+        if sum(entry["count"] for entry in data["errors_by_observation"]) != rows[0]["failed"]:
+            raise ValueError("Observed health/error totals disagree")
     for row, record in zip(rows, exported):
         for key, value in row.items():
             expected = json.dumps(value) if key == "errors" else str(value) if value is not None else ""
@@ -41,22 +53,49 @@ def display(value):
     return f"{value:,.2f}" if isinstance(value, float) else escape(str(value))
 
 
+def summarize(runs):
+    dimensions = ("implementation", "algorithm", "backend", "network_profile", "concurrency",
+                  "victim_policy", "victim", "target_duration_s")
+    groups = defaultdict(list)
+    ids = set()
+    for run in runs:
+        if run["run_id"] in ids:
+            raise ValueError("Duplicate run ID")
+        ids.add(run["run_id"])
+        for row in run["phases"]:
+            key = tuple(run[k] for k in dimensions) + (row["phase"],)
+            groups[key].append(row)
+    result = []
+    for key, rows in sorted(groups.items()):
+        summary = dict(zip((*dimensions, "phase"), key), repetitions=len(rows))
+        for metric in ("req_s", "p50_ms", "p95_ms", "p99_ms", "failed", *BACKENDS):
+            values = [row[metric] for row in rows if row[metric] is not None]
+            summary[metric + "_mean"] = mean(values) if values else None
+            summary[metric + "_sd"] = stdev(values) if len(values) > 1 else None
+        result.append(summary)
+    return result
+
+
 def render(folder):
     sections = []
-    for path in sorted(folder.glob("c*.json"), key=lambda p: int(p.stem[1:])):
+    runs = []
+    for path in sorted(folder.glob("c*.json"), key=lambda p: (int(p.stem[1:].split("-")[0]), p.stem)):
         data = json.loads(path.read_text())
         validate(data, path.with_suffix(".csv"))
+        if "victim" in data:
+            runs.append(data)
         cells = ("phase", "start_s", "end_s", "req_s", "p50_ms", "p95_ms", "p99_ms",
-                 *BACKENDS, "failed")
+                 *BACKENDS, "failed", "errors")
         header = ("Phase", "Start (s)", "End (s)", "Req/s", "p50 ms", "p95 ms", "p99 ms",
-                  "Backend 1", "Backend 2", "Backend 3", "Failed")
+                  "Backend 1", "Backend 2", "Backend 3", "Failed", "Error categories")
         table = "<tr>" + "".join(f'<th scope="col">{h}</th>' for h in header) + "</tr>"
         for row in data["phases"]:
             table += "<tr>" + "".join(f"<td>{display(row[k])}</td>" for k in cells) + "</tr>"
         sections.append(
             f"<section><h2>{data['concurrency']} concurrent requests</h2>"
+            f"<p>Victim {escape(data.get('victim', 'backend2'))} · repetition {data.get('repetition', 1)} · {escape(data.get('network_profile', 'loopback'))}</p>"
             f"<p>HAProxy {escape(data['algorithm'])} · {escape(data['backend'])} backends · "
-            f"{data['duration_s']} seconds</p>"
+            f"{data['duration_s']:.2f} seconds</p>"
             f"<p>Down detected in {data['down_s']-data['stop_s']:.2f} s · "
             f"Up detected in {data['up_s']-data['restart_s']:.2f} s · "
             f"HAProxy CPU {data['lb_cpu_percent']:.1f}% of one core</p>"
@@ -73,8 +112,20 @@ def render(folder):
 <style>body{font:16px/1.5 system-ui;color:#172532;margin:2rem auto;max-width:76rem;padding:0 1rem}
 section{border-top:2px solid #35725f;margin:2rem 0}div{overflow:auto}table{border-collapse:collapse}
 td,th{padding:.45rem .65rem;text-align:right;border-bottom:1px solid #ccd5d2}th:first-child,td:first-child{text-align:left}</style>
-<h1>HAProxy failure experiment</h1><p>Backend 2 stops at 30 s and restarts at 45 s.
+<h1>HAProxy failure experiment</h1><p>Baseline failures precede the stop command. DOWN and UP times are polling observations.
 Phase totals use request completion time. Rates and latency percentiles use successful responses.</p>"""
+    if runs:
+        summary = summarize(runs)
+        with (folder / "statistics.csv").open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=summary[0], lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(summary)
+        sections.append('<a href="statistics.csv">Per-phase means and sample standard deviations</a>')
+        for run in runs:
+            peak = max(row["req_s"] for row in run["phases"]) or 1
+            bars = "".join(f'<li>{escape(row["phase"])} <meter min="0" max="{peak}" value="{row["req_s"]}"></meter> {row["req_s"]:.1f} req/s</li>'
+                           for row in run["phases"][1:])
+            sections.append(f'<h3>{escape(run["run_id"])} · phase throughput</h3><ul>{bars}</ul>')
     (folder / "dashboard.html").write_text(html + "".join(sections) + "</html>\n")
 
 

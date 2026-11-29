@@ -4,6 +4,9 @@ import asyncio
 import csv
 import json
 import os
+import platform
+import resource
+from datetime import datetime, timezone
 import socket
 import subprocess
 import sys
@@ -20,14 +23,16 @@ from experiment import ALGORITHMS, ROOT, percentile, port_available
 HOST = "127.0.0.1"
 PORTS = (19001, 19002, 19003)
 NAMES = ("backend1", "backend2", "backend3")
-VICTIM = 1
+UPSTREAMS = [(HOST, p) for p in PORTS]
+FRONTEND = HOST
 DURATION = 60
 
 
 class Lab:
-    def __init__(self, stack, mode):
+    def __init__(self, stack, mode, anchors=None):
         self.stack = stack
         self.mode = mode
+        self.anchors = anchors
         self.prefix = "slb-" + uuid.uuid4().hex[:10]
         self.processes = {}
 
@@ -39,13 +44,18 @@ class Lab:
         for i, delay in enumerate((0, 100, 500)):
             if self.mode == "docker":
                 name = self.prefix + "-" + NAMES[i]
-                subprocess.run(["docker", "create", "--name", name, "-p", f"{HOST}:{PORTS[i]}:80",
+                subprocess.run(["docker", "create", "--name", name, *self.network_args(i),
                                 "-e", f"BACKEND_NAME={NAMES[i]}", "-e", f"DELAY_MS={delay}",
                                 self.prefix], check=True)
                 self.stack.callback(subprocess.run, ["docker", "rm", "-f", name], check=False)
             else:
                 self.stack.callback(self.stop, i)
             self.start(i)
+
+    def network_args(self, i):
+        if self.anchors:
+            return ["--network", "container:" + self.anchors[i]]
+        return ["-p", f"{HOST}:{PORTS[i]}:80"]
 
     def start(self, i):
         if self.mode == "docker":
@@ -84,15 +94,18 @@ def cpu_seconds(pid):
     return sum(map(int, fields[13:15])) / os.sysconf("SC_CLK_TCK")
 
 
-async def get(port, path="/", keepalive=False):
-    reader, writer = await asyncio.open_connection(HOST, port)
+async def get(port, path="/", keepalive=False, host=None):
+    reader, writer = await asyncio.open_connection(host or FRONTEND, port)
     try:
         connection = "keep-alive" if keepalive else "close"
         writer.write(f"GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: {connection}\r\n\r\n".encode())
         await writer.drain()
         headers = await reader.readuntil(b"\r\n\r\n")
-        status = int(headers.split()[1])
-        body = (await reader.read()).decode().strip()  # Requires upstream EOF.
+        parts = headers.split(b"\r\n", 1)[0].split()
+        if len(parts) < 2 or not parts[0].startswith(b"HTTP/") or not parts[1].isdigit():
+            raise ValueError("malformed status line")
+        status = int(parts[1])
+        body = (await reader.read()).decode(errors="replace").strip()  # Requires upstream EOF.
         return status, body, b"connection: close" in headers.lower()
     finally:
         writer.close()
@@ -101,30 +114,57 @@ async def get(port, path="/", keepalive=False):
 async def ready(port, stats):
     for _ in range(80):
         try:
-            for p, name in zip(PORTS, NAMES):
-                response = await asyncio.wait_for(get(p), 3)
+            for (host, p), name in zip(UPSTREAMS, NAMES):
+                response = await asyncio.wait_for(get(p, host=host), 4)
                 if response[0] in (502, 503):
                     break  # Nginx can accept requests before its app is ready.
                 if response[:2] != (200, "Hello from " + name):
                     raise RuntimeError(f"Unexpected backend identity on {p}: {response[:2]}")
             else:
-                status, _, closes = await asyncio.wait_for(get(port, keepalive=True), 3)
+                status, body, closes = await asyncio.wait_for(get(port, keepalive=True), 3)
                 health, _ = snapshot(stats)
                 if status == 200 and closes and all(health.get(n) == "UP" for n in NAMES):
-                    return
+                    return classify(status, body)
         except (ConnectionError, FileNotFoundError, asyncio.TimeoutError):
             pass
         await asyncio.sleep(.1)
     raise RuntimeError("Preflight failed: check backend identities, HAProxy health and connection closure")
 
 
-async def measure(lab, port, stats, pid, concurrency):
+def classify(status, body):
+    if status != 200:
+        return f"http_{status}"
+    for name in NAMES:
+        if body == "Hello from " + name:
+            return name
+    return "invalid_200_body"
+
+
+def select_victim(requested, algo, probes):
+    if requested != "selected":
+        return requested
+    if algo != "iphash" or len(set(probes)) != 1 or probes[0] not in NAMES:
+        raise ValueError("Selected victim requires stable source-hash preflight responses")
+    return probes[0]
+
+
+async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at, restart_at):
     clock = time.monotonic
     start = clock()
     samples = []
     active = peak = 0
     observations = []
     events = {}
+    transitions = []
+    latest_health = {}
+    error_states = Counter()
+    stopped = False
+
+    def control(operation, name):
+        nonlocal stopped
+        operation(NAMES.index(victim))
+        stopped = name == "stop"
+        events[name + "_completed_s"] = clock() - start
 
     async def worker():
         nonlocal active, peak
@@ -134,61 +174,77 @@ async def measure(lab, port, stats, pid, concurrency):
             peak = max(peak, active)
             try:
                 status, body, _ = await asyncio.wait_for(get(port), 10)
-                name = body.removeprefix("Hello from ")
-                result = name if status == 200 and name in NAMES else f"HTTP {status} or invalid body"
-            except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError) as exc:
+                result = classify(status, body)
+            except asyncio.TimeoutError:
+                result = "timeout"
+            except (ValueError, asyncio.LimitOverrunError, asyncio.IncompleteReadError):
+                result = "malformed_response"
+            except OSError as exc:
                 result = type(exc).__name__
             finally:
                 active -= 1
             end = clock()
-            if end - start < DURATION:
-                samples.append((end - start, (end - before) * 1000, result))
+            samples.append((end - start, (end - before) * 1000, result, before - start))
+            if result not in NAMES:
+                error_states[(len(transitions)-1, result)] += 1
 
     baseline_cpu = cpu_seconds(pid)
     workers = [asyncio.create_task(worker()) for _ in range(concurrency)]
     try:
         action = None
-        while (elapsed := clock() - start) < DURATION:
+        while (elapsed := clock() - start) < duration:
             health, sessions = snapshot(stats)
+            elapsed = clock() - start
+            if health != latest_health:
+                latest_health = health
+                transitions.append(dict(t_s=elapsed, health=health))
             observations.append((elapsed, active, sessions))
             if action and action.done():
                 await action
                 action = None
-            if elapsed >= 30 and "stop_s" not in events:
+            if elapsed >= stop_at and "stop_s" not in events:
+                if health[victim] != "UP":
+                    raise RuntimeError(f"Victim already unhealthy at stop: {health}")
                 events["stop_s"] = elapsed
-                action = asyncio.create_task(asyncio.to_thread(lab.stop, VICTIM))
-            if elapsed >= 45 and "restart_s" not in events and action is None:
+                action = asyncio.create_task(asyncio.to_thread(control, lab.stop, "stop"))
+            if elapsed >= restart_at and "restart_s" not in events and action is None:
                 events["restart_s"] = elapsed
-                action = asyncio.create_task(asyncio.to_thread(lab.start, VICTIM))
-            state = health[NAMES[VICTIM]]
+                action = asyncio.create_task(asyncio.to_thread(control, lab.start, "restart"))
+            state = health[victim]
             if "stop_s" in events and state.startswith("DOWN"):
                 events.setdefault("down_s", clock() - start)
             if "restart_s" in events and state == "UP" and "down_s" in events:
                 events.setdefault("up_s", clock() - start)
             await asyncio.sleep(.1)
     finally:
+        wall = clock() - start
+        end_cpu = cpu_seconds(pid)
         for worker_task in workers:
             worker_task.cancel()
         results = await asyncio.gather(*workers, return_exceptions=True)
-        if action:
-            await action
+        try:
+            if action:
+                await asyncio.shield(action)
+        finally:
+            if stopped:
+                await asyncio.to_thread(lab.start, NAMES.index(victim))
     for result in results:
         if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
             raise result
-    if set(events) != {"stop_s", "down_s", "restart_s", "up_s"}:
+    if not (0 < events.get("stop_s", 0) < events.get("down_s", 0) < events.get("restart_s", 0) < events.get("up_s", 0) < wall):
         raise RuntimeError(f"Incomplete HAProxy health transitions: {events}")
-    cpu = (cpu_seconds(pid) - baseline_cpu) * 100 / (clock() - start)
-    windows = [("all", 0, DURATION), ("baseline", 0, events["stop_s"]),
+    cpu = (end_cpu - baseline_cpu) * 100 / wall
+    windows = [("all", 0, wall), ("baseline", 0, events["stop_s"]),
                ("detecting", events["stop_s"], events["down_s"]),
                ("down", events["down_s"], events["restart_s"]),
                ("recovering", events["restart_s"], events["up_s"]),
-               ("restored", events["up_s"], DURATION)]
+               ("restored", events["up_s"], wall)]
     rows = []
     for phase, begin, end in windows:
         counts = Counter()
         latencies = []
         errors = Counter()
-        for timestamp, latency, result in samples:
+        for timestamp, latency, result, _ in samples:
             if begin <= timestamp < end:
                 if result in NAMES:
                     counts[result] += 1
@@ -202,7 +258,15 @@ async def measure(lab, port, stats, pid, concurrency):
             row[f"p{p}_ms"] = percentile(latencies, p)
         rows.append({**row, "errors": dict(errors)})
     accepted = [s for t, _, s in observations if t >= 1]
-    return dict(frontend_sessions_p50=percentile(accepted, 50),
+    down_starts = Counter(result for end, _, result, begin in samples
+                          if begin >= events["down_s"] and end < events["restart_s"] and result in NAMES)
+    if down_starts[victim]:
+        raise RuntimeError(f"Observed DOWN victim served a new request: {down_starts}")
+    return dict(duration_s=wall, scheduled_stop_s=stop_at, scheduled_restart_s=restart_at,
+                health_transitions=transitions, down_window_routes=dict(down_starts),
+                errors_by_observation=[dict(observation=i, category=k, count=v)
+                                       for (i,k),v in sorted(error_states.items())],
+                frontend_sessions_p50=percentile(accepted, 50),
                 frontend_sessions_p05=percentile(accepted, 5),
                 concurrency=concurrency, peak_in_flight=peak,
                 min_sampled_in_flight=min(n for t,n,_ in observations if t >= 1),
@@ -211,39 +275,71 @@ async def measure(lab, port, stats, pid, concurrency):
 
 
 async def run(args):
-    for port in (*PORTS, args.port):
+    global FRONTEND, UPSTREAMS
+    if args.repeats < 1 or len(set(args.concurrency)) != len(args.concurrency):
+        raise ValueError("Positive repeats and unique concurrencies required")
+    anchors = None
+    if args.routed:
+        if args.backend != "docker":
+            raise ValueError("Routed experiments require the Docker topology launcher")
+        context = json.loads(args.routed.read_text())
+        FRONTEND = "10.10.1.20"
+        UPSTREAMS = [(f"10.10.4.{i}", 80) for i in (2, 6, 10)]
+        anchors = context["anchors"]
+    if args.backend == "docker":
+        subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, check=True)
+    fd_limit = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    if fd_limit < max(args.concurrency) + 32:
+        raise RuntimeError(f"File descriptor limit {fd_limit} too low for requested concurrency")
+    for port in (() if anchors else (*PORTS, args.port)):
         if not port_available(port):
             raise RuntimeError(f"Port {port} is occupied")
     out = ROOT / "results/benchmarks/failure" / (args.backend + "-" + uuid.uuid4().hex[:8])
     out.mkdir(parents=True)
     with ExitStack() as stack:
-        lab = Lab(stack, args.backend)
+        lab = Lab(stack, args.backend, anchors)
         lab.create()
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         stats = tmp / "stats"
         cfg = (ROOT / "backends/haproxy" / ALGORITHMS[args.algo][1]).read_text()
         cfg = cfg.replace("global\n", f"global\n    stats socket {stats}\n")
-        for i,p in enumerate(PORTS):
-            cfg = cfg.replace(f":{9001+i} check", f":{p} check")
+        for i,(host,p) in enumerate(UPSTREAMS):
+            cfg = cfg.replace(f"127.0.0.1:{9001+i} check", f"{host}:{p} check")
+        cfg = cfg.replace('bind "127.0.0.1:', f'bind "{FRONTEND}:')
         config = tmp / "haproxy.cfg"
         config.write_text(cfg)
-        proc = subprocess.Popen(["haproxy", "-db", "-f", config], env=dict(os.environ, SLB_PORT=str(args.port)))
+        proc = subprocess.Popen([*(["ip", "netns", "exec", "lb"] if anchors else []), "haproxy", "-db", "-f", config], env=dict(os.environ, SLB_PORT=str(args.port)))
         stack.callback(proc.wait)
         stack.callback(proc.terminate)
-        for c in args.concurrency:
-            await ready(args.port, stats)
-            data = await measure(lab, args.port, stats, proc.pid, c)
-            data.update(backend=args.backend, algorithm=args.algo, duration_s=DURATION)
-            (out / f"c{c}.json").write_text(json.dumps(data, indent=2)+"\n")
-            with (out / f"c{c}.csv").open("w", newline="") as f:
-                writer = csv.DictWriter(f, fieldnames=data["phases"][0])
-                writer.writeheader()
-                for row in data["phases"]:
-                    writer.writerow({**row, "errors": json.dumps(row["errors"])})
-            render(out)
-            print(f"Saved {out}/c{c}.csv", flush=True)
-            if data["min_sampled_in_flight"] != c:
-                raise RuntimeError(f"Offered concurrency fell below {c}")
+        duration, stop_at, restart_at = (14, 3, 9) if args.smoke else (60, 30, 45)
+        for repeat in range(1, args.repeats + 1):
+            for c in args.concurrency:
+                probes = [await ready(args.port, stats)]
+                if args.victim == "selected":
+                    for _ in range(2):
+                        status, body, _ = await asyncio.wait_for(get(args.port), 4)
+                        probes.append(classify(status, body))
+                victim = select_victim(args.victim, args.algo, probes)
+                started = datetime.now(timezone.utc).isoformat()
+                data = await measure(lab, args.port, stats, proc.pid, c, victim, duration, stop_at, restart_at)
+                await ready(args.port, stats)
+                data.update(backend=args.backend, algorithm=args.algo, target_duration_s=duration,
+                            implementation="haproxy", network_profile=context["profile"] if anchors else "loopback",
+                            repetition=repeat, run_id=f"{out.name}-c{c}-r{repeat}", victim=victim,
+                            victim_policy=args.victim, preflight_routes=probes, timestamp=started,
+                            kernel=platform.release(), fd_limit=fd_limit, cpu_count=os.cpu_count(),
+                            postflight_all_up=True)
+                path = out / f"c{c}-r{repeat}.json"
+                path.write_text(json.dumps(data, indent=2)+"\n")
+                with path.with_suffix(".csv").open("w", newline="") as f:
+                    writer = csv.DictWriter(f, fieldnames=["run_id","victim",*data["phases"][0]], lineterminator="\n")
+                    writer.writeheader()
+                    for row in data["phases"]:
+                        writer.writerow({**row, "run_id":data["run_id"], "victim":victim, "errors": json.dumps(row["errors"])})
+                render(out)
+                print(f"Saved {path}", flush=True)
+                if data["min_sampled_in_flight"] != c:
+                    raise RuntimeError(f"Offered concurrency fell below {c}")
 
 
 if __name__ == "__main__":
@@ -251,5 +347,10 @@ if __name__ == "__main__":
     parser.add_argument("--backend", choices=("docker", "local"), default="docker")
     parser.add_argument("--concurrency", type=int, choices=(50, 200, 500), nargs="+", default=[50, 200, 500])
     parser.add_argument("--algo", choices=ALGORITHMS, default="rr")
-    parser.add_argument("--port", choices=(8080, 8081), type=int, default=8080)
+    parser.add_argument("--port", choices=(8080, 8081), type=int, default=8081)
+    parser.add_argument("--victim", choices=(*NAMES, "selected"), default="backend2",
+                        help="Use selected for the backend serving this source IP with iphash")
+    parser.add_argument("--repeats", type=int, default=1, help="Independent stop/restore cycles per concurrency")
+    parser.add_argument("--smoke", action="store_true", help="14 seconds, stop at 3 and restart at 9")
+    parser.add_argument("--routed", type=Path, help="Runtime context created by routed.sh")
     asyncio.run(run(parser.parse_args()))

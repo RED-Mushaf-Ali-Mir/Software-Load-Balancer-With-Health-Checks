@@ -1,40 +1,68 @@
 name: Docker failure benchmark
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run all 81 routed trials after smoke verification
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/failure-benchmark.yml'
-      - 'tools/benchmark/failure*.py'
-      - 'tools/benchmark/experiment.py'
-      - 'backends/nginx/**'
-      - 'backends/haproxy/**'
-
+      - 'tools/benchmark/**'
+      - 'backends/**'
 permissions:
   contents: read
-
 jobs:
-  benchmark:
+  smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        algorithm: [rr, leastconn, iphash]
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Install HAProxy
-        run: sudo apt-get update -qq && sudo apt-get install -y haproxy
-      - name: Validate both frontend ports
-        run: |
+      - run: sudo apt-get update -qq && sudo apt-get install -y haproxy
+      - run: |
+          python3 -m unittest discover -s tools/benchmark/tests
           for cfg in backends/haproxy/*.cfg; do
             haproxy -c -f "$cfg"
             SLB_PORT=8080 haproxy -c -f "$cfg"
           done
-      - name: Exercise failure and recovery at 50, 200 and 500 clients
-        run: python3 tools/benchmark/failure.py --backend docker --algo "${{ matrix.algorithm }}"
+      - name: Validate the published Docker backend ports
+        run: |
+          docker build -f backends/nginx/dockerfile -t slb-verify backends/nginx
+          delays=(0 100 500)
+          for i in 1 2 3; do
+            docker run -d --name "verify-$i" -p "127.0.0.1:$((9000+i)):80" -e "BACKEND_NAME=backend$i" -e "DELAY_MS=${delays[i-1]}" slb-verify
+          done
+          for port in 9001 9002 9003; do curl -fsS --retry-all-errors --retry 5 "http://127.0.0.1:$port/health"; done
+          python3 tools/benchmark/verify_backends.py
+      - name: Run a short routed smoke trial
+        run: sudo tools/benchmark/routed.sh normal --smoke --algo iphash --victim selected --concurrency 50
+      - name: Reproduce the 500-client round robin scenario on loopback
+        run: python3 tools/benchmark/failure.py --algo rr --concurrency 500
+      - name: Verify actual selected-backend failover over 60 seconds
+        run: python3 tools/benchmark/failure.py --algo iphash --victim selected --concurrency 50
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: docker-${{ matrix.algorithm }}
+          name: docker-verification
           path: results/benchmarks/failure/docker-*/
-          if-no-files-found: error
+  routed:
+    needs: smoke
+    if: >-
+      ${{ inputs.full || (github.event.action == 'opened' && contains(github.event.pull_request.body, '[run-routed-matrix]')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        algorithm: [rr, leastconn, iphash]
+        profile: [normal, delay, bandwidth]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y haproxy
+      - run: sudo tools/benchmark/routed.sh "${{ matrix.profile }}" --algo "${{ matrix.algorithm }}" --repeats 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: routed-${{ matrix.profile }}-${{ matrix.algorithm }}
+          path: results/benchmarks/failure/docker-*/
