@@ -101,3 +101,5 @@ delays. Docker and local results are labeled separately. The Docker failure
 benchmark workflow runs each algorithm on its own GitHub-hosted runner and
 uploads the measurements. These are loopback measurements for one run per
 configuration; network-namespace and netem trials are separate experiments.
+
+The submitted Docker measurements cover all nine algorithm/concurrency combinations. [Results and dashboards](failure/submitted-46240895411/README.md)

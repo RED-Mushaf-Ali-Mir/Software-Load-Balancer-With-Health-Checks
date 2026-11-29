@@ -1,0 +1,112 @@
+{
+  "frontend_sessions_p50": 200.0,
+  "frontend_sessions_p05": 199.0,
+  "concurrency": 200,
+  "peak_in_flight": 200,
+  "min_sampled_in_flight": 200,
+  "max_monitor_gap_s": 0.10379910399998948,
+  "lb_cpu_percent": 6.193777745844819,
+  "stop_s": 30.034562576000013,
+  "down_s": 32.15831234000001,
+  "restart_s": 45.09847609100001,
+  "up_s": 46.11226088800001,
+  "phases": [
+    {
+      "phase": "all",
+      "start_s": 0,
+      "end_s": 60,
+      "successful": 20344,
+      "failed": 140,
+      "req_s": 339.06666666666666,
+      "backend1": 0,
+      "backend2": 0,
+      "backend3": 20344,
+      "p50_ms": 501.52067750001095,
+      "p95_ms": 503.02701455000124,
+      "p99_ms": 506.6635843999886,
+      "errors": {
+        "TimeoutError": 140
+      }
+    },
+    {
+      "phase": "baseline",
+      "start_s": 0,
+      "end_s": 30.034562576000013,
+      "successful": 8402,
+      "failed": 140,
+      "req_s": 279.7443771235031,
+      "backend1": 0,
+      "backend2": 0,
+      "backend3": 8402,
+      "p50_ms": 501.5715960000051,
+      "p95_ms": 503.2533645500152,
+      "p99_ms": 1767.4315714700049,
+      "errors": {
+        "TimeoutError": 140
+      }
+    },
+    {
+      "phase": "detecting",
+      "start_s": 30.034562576000013,
+      "end_s": 32.15831234000001,
+      "successful": 924,
+      "failed": 0,
+      "req_s": 435.07950685286187,
+      "backend1": 0,
+      "backend2": 0,
+      "backend3": 924,
+      "p50_ms": 501.59933800000545,
+      "p95_ms": 503.04720734998796,
+      "p99_ms": 504.485647920003,
+      "errors": {}
+    },
+    {
+      "phase": "down",
+      "start_s": 32.15831234000001,
+      "end_s": 45.09847609100001,
+      "successful": 5082,
+      "failed": 0,
+      "req_s": 392.7307333809643,
+      "backend1": 0,
+      "backend2": 0,
+      "backend3": 5082,
+      "p50_ms": 501.4755254999841,
+      "p95_ms": 502.8088243499994,
+      "p99_ms": 503.51398741000423,
+      "errors": {}
+    },
+    {
+      "phase": "recovering",
+      "start_s": 45.09847609100001,
+      "end_s": 46.11226088800001,
+      "successful": 406,
+      "failed": 0,
+      "req_s": 400.47947177886135,
+      "backend1": 0,
+      "backend2": 0,
+      "backend3": 406,
+      "p50_ms": 501.8707214999978,
+      "p95_ms": 505.335508750008,
+      "p99_ms": 506.31451185001026,
+      "errors": {}
+    },
+    {
+      "phase": "restored",
+      "start_s": 46.11226088800001,
+      "end_s": 60,
+      "successful": 5530,
+      "failed": 0,
+      "req_s": 398.1929639808461,
+      "backend1": 0,
+      "backend2": 0,
+      "backend3": 5530,
+      "p50_ms": 501.453838499998,
+      "p95_ms": 502.81078209999777,
+      "p99_ms": 503.68969112000514,
+      "errors": {}
+    }
+  ],
+  "backend": "docker",
+  "algorithm": "iphash",
+  "duration_s": 60
+}
