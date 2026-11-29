@@ -6,3 +6,18 @@ venv/
 
 # Generated packet captures
 captures/
+
+# Scratch copies and freshly generated failure runs. Publish reviewed runs separately.
+/tools/benchmark/*.bak
+/results/benchmarks/failure/local-*/
+/results/benchmarks/failure/docker-*/
+
+# Unpublished local experiment runs; existing committed evidence remains tracked.
+/results/benchmarks/experiments/*/
+/results/benchmarks/reports/
+/results/benchmarks/local_comparison/
+
+# Local scratch and editor files
+*.swp
+*.swo
+.DS_Store

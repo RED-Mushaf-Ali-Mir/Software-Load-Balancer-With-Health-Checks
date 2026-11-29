@@ -1,98 +1,109 @@
-# Software Load Balancer with Health Checks (CS3001 Project 5)
+# Software Load Balancer with Health Checks
 
-Team: Mushaf Ali Mir, Aazan Noor, Abbas Ahmed
-Status: in progress
+Computer Networks (CS3001) team project · **Mushaf Ali Mir, Aazan Noor Khuwaja, Abbas Ahmed**
 
-A Python asyncio reverse proxy that spreads HTTP requests across several backend servers.
-It supports three balancing algorithms (round robin, least connections, IP hash).
-Active health checks remove a backend after consecutive failures and restore it after one successful probe.
+A custom Python asyncio HTTP load balancer with active health checks, tested against HAProxy using three backends with configurable request latency. The project also contains a routed Linux test topology and reproducible performance/failure measurements.
 
-## Project structure
+**Status:** implementation and HAProxy reference tests have been exercised; **final cross-implementation routed/failure validation, team integration and PR review are still pending**. See [benchmark methodology](docs/benchmark/methodology.md). A completed test is not evidence of an untested configuration.
 
+## Architecture
+
+```text
+Client traffic
+    ├── :8080  Python asyncio proxy (src/proxy.py)
+    └── :8081  HAProxy reference (backends/haproxy/*.cfg)
+                          │
+               ┌──────────┼──────────┐
+               ▼          ▼          ▼
+        backend1:9001 backend2:9002 backend3:9003
+           0 ms        100 ms      500 ms
+                GET / → Hello from backendN
+                GET /health → 200 OK (no artificial delay)
 ```
-src/        load balancer code (proxy.py)
-backends/   backend servers used for experiments (Docker/Nginx/Flask, added later)
-tools/      dev_backend.py: small stand-in backend for local testing
-docs/       interfaces and design notes
-captures/   packet captures (.pcapng)
-experiments/ benchmark scripts and results
-config.yaml backends and settings, read by the proxy at startup
-```
+
+Both balancers offer **round robin**, **least connections**, and **client-IP/source hash**. Health checks run approximately once per second and mark a server DOWN after three failed checks; one successful check restores it. The lab closes connections rather than using keep-alive. The unequal delays are intentional; IP-hash from one local source can concentrate requests on one backend.
+
+## Repository map
+
+| Directory | Responsibility |
+|---|---|
+| `src/` | Mushaf's Python load balancer and supporting code |
+| `network/` | Abbas's topology, namespace setup, routing and netem scripts |
+| `backends/nginx/` | Three Dockerized Nginx + Python test services, driven by environment variables |
+| `backends/haproxy/` | HAProxy configurations for the three algorithms |
+| `tools/benchmark/` | Paired baseline runner, failure runner, checks, statistics, plots and tests |
+| `scripts/` | Local offline/live checks and orchestration for baseline comparisons |
+| `docs/interfaces.md` | Shared integration contract (coordinate changes with the team) |
+| `docs/benchmark/` | Measurement methods, latest findings and integration handoff |
+| `results/benchmarks/` | Historical/published datasets and locally generated measurements |
 
 ## Requirements
 
-- Python 3.10+
-- PyYAML: `pip install pyyaml` (or `sudo apt install python3-yaml`)
+Ubuntu/Linux, Python 3.10+, HAProxy, and Docker for container-based experiments. The Python LB additionally requires **PyYAML** (`sudo apt install python3-yaml` on Ubuntu). Some routed tests require `iproute2`, `unshare`/`nsenter`, `tc` and root permissions. PNG baseline plots require Matplotlib (`sudo apt install python3-matplotlib`). The unit tests and read-only dataset validation use the standard library. Do not run two load balancers on the same port.
 
-## How to run (local test)
+## Quick start (local)
 
-Run each command in its own terminal, from the project root.
-
-1. Start three dev backends with different speeds:
+Run from the repository root. With no Docker, the development backends provide the same HTTP interface:
 
 ```bash
-PORT=9001 DELAY_MS=0   python3 tools/dev_backend.py
-PORT=9002 DELAY_MS=100 python3 tools/dev_backend.py
-PORT=9003 DELAY_MS=500 python3 tools/dev_backend.py
+# Each backend should run in its own terminal.
+PORT=9001 NAME=backend1 DELAY_MS=0   python3 tools/dev_backend.py
+PORT=9002 NAME=backend2 DELAY_MS=100 python3 tools/dev_backend.py
+PORT=9003 NAME=backend3 DELAY_MS=500 python3 tools/dev_backend.py
+
+# Start custom proxy in a fourth terminal (requires PyYAML).
+python3 src/proxy.py --algo roundrobin   # or leastconn, iphash
+curl -i http://127.0.0.1:8080/
 ```
 
-2. Start the load balancer, choosing an algorithm:
+Or, after starting the same backends, test HAProxy using a separate port:
 
 ```bash
-python3 src/proxy.py --algo roundrobin   # or leastconn, or iphash
+haproxy -c -f backends/haproxy/haproxy.cfg
+haproxy -db -f backends/haproxy/haproxy.cfg   # defaults to :8081
+curl -i http://127.0.0.1:8081/health
 ```
 
-3. Send requests:
+The backend containers can be started by the disposable `failure.py` runner; it manages its *own* temporary backend ports `19001`–`19003` and removes only its owned resources on exit. Do not run failure tests while teammates are using those same lab resources.
+
+## Verification and benchmarks
 
 ```bash
-curl http://127.0.0.1:8080/
+# Offline: syntax checks and all Python unit tests; does not modify running services.
+bash scripts/check_local.sh --offline
+
+# Live: additionally requires HAProxy and all three backends already on :9001–:9003.
+bash scripts/check_local.sh --live
+
+# Baseline only: two balancers, no induced backend failure.
+bash scripts/run_comparison.sh smoke
+# Full per-algorithm baseline (50/200/500, 60s, three pairs):
+bash scripts/run_comparison.sh rr
+bash scripts/run_comparison.sh leastconn
+bash scripts/run_comparison.sh iphash
+
+# Short Docker failover check; temporarily kills/restarts its own backend2.
+sudo python3 tools/benchmark/failure.py --backend docker --smoke --algo rr --concurrency 50 --trace-errors
 ```
 
-## Algorithms
+Baseline figures can be regenerated without rerunning measurements:
 
-| Flag | Behaviour | Good for |
-|---|---|---|
-| `--algo roundrobin` | Backends take turns in order | Equal backends, equal requests |
-| `--algo leastconn` | Picks the backend with the fewest in-flight requests | Uneven backend speed or request cost |
-| `--algo iphash` | Same client IP always goes to the same backend | Sticky sessions, cache locality |
-
-Unhealthy backends are skipped by all three. If none are healthy the proxy returns 503. If a chosen backend cannot be reached it returns 502.
-
-## Configuration (`config.yaml`)
-
-```yaml
-listen: {host: 127.0.0.1, port: 8080}
-backends:
-  - {host: 127.0.0.1, port: 9001}
-  - {host: 127.0.0.1, port: 9002}
-  - {host: 127.0.0.1, port: 9003}
-health: {interval_s: 1, fail_threshold: 3}
-upstream_timeout_s: 10  # connect, write, and read idle timeout
+```bash
+python3 tools/benchmark/plot_compare.py --duration 60 --repeats 3
+# Add --allow-partial ONLY when intentionally publishing preliminary coverage.
 ```
 
-Change addresses here, not in the code.
+For a meaningful source-hash failure test, use `--algo iphash --victim selected` so the failed backend is the one actually selected by the source client. Detailed commands and requirements: [benchmark tools](tools/benchmark/README.md) and [methodology](docs/benchmark/methodology.md).
 
-## Backend interface (agreed with the team)
+## Evidence and limitations
 
-- Ports 9001/9002/9003
-- `GET /` returns `Hello from <name>`
-- `GET /health` returns `200 OK`
-- Artificial delay via env var `DELAY_MS`
+- An existing **81-trial routed HAProxy-only** matrix covers three network profiles × three algorithms × three loads × three repetitions. It **does not** measure the custom Python proxy under those routed conditions.
+- Local measurements include a **three-repeat, 60-second Round Robin baseline** at 50, 200 and 500 clients, plus **single 10-second tests** at 50 clients for Least Connections and IP Hash. These are not a complete three-algorithm baseline matrix.
+- High-concurrency tests recorded timeouts. The comparative report shows them; it should not be used to claim a universal performance winner.
+- A Docker failover diagnostic associates 502/503 errors with backend2 during the health-check detection window, with recovery verified. **Zero outage-time failures is not claimed.**
 
-## Roadmap
+See [local findings](docs/benchmark/local-findings.md), [results index](results/benchmarks/README.md), [team interfaces](docs/interfaces.md).
 
-- [x] TCP echo server and asyncio basics
-- [x] Reverse proxy, 502/503 handling
-- [x] Round robin, least connections, IP hash, config file
-- [x] Active health checks (GET /health every 1 s, down after 3 failures)
-- [ ] Keep-alive and request bodies
-- [ ] Optional dynamic weights
-- [ ] Routed topology, tc netem, HAProxy comparison, benchmarks, report
+## Team ownership
 
-## Known limitations
-
-GET only, one request per connection (no keep-alive), no health checks yet.
-
-## AI-use disclosure
-
-AI assistance (Claude) was used for explanations and code guidance during development. To be completed in the final report.
+`src/`, `network/`, and the shared interface contract remain teammate-owned. Coordinate any changes before integration. Preserved older datasets may use different methodologies. Report actual observations and environment limits; the final report should follow the course's disclosure requirements.
