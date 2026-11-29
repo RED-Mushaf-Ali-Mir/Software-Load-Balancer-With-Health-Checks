@@ -10,3 +10,9 @@ backends:
 health:            # used in step 7
   interval_s: 1
   fail_threshold: 3
+
+client_idle_timeout_s: 5   # NEW (K1) close idle keep-alive connections
+dynamic:                   # NEW (D2)
+  alpha: 0.3
+  update_interval_s: 2
+  max_weight: 10
