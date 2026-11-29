@@ -103,12 +103,15 @@ async def ready(port, stats):
         try:
             for p, name in zip(PORTS, NAMES):
                 response = await asyncio.wait_for(get(p), 3)
+                if response[0] in (502, 503):
+                    break  # Nginx can accept requests before its app is ready.
                 if response[:2] != (200, "Hello from " + name):
                     raise RuntimeError(f"Unexpected backend identity on {p}: {response[:2]}")
-            status, _, closes = await asyncio.wait_for(get(port, keepalive=True), 3)
-            health, _ = snapshot(stats)
-            if status == 200 and closes and all(health.get(n) == "UP" for n in NAMES):
-                return
+            else:
+                status, _, closes = await asyncio.wait_for(get(port, keepalive=True), 3)
+                health, _ = snapshot(stats)
+                if status == 200 and closes and all(health.get(n) == "UP" for n in NAMES):
+                    return
         except (ConnectionError, FileNotFoundError, asyncio.TimeoutError):
             pass
         await asyncio.sleep(.1)
