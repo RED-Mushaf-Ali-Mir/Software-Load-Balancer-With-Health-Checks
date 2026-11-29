@@ -1,0 +1,122 @@
+[
+  {
+    "experiment_id": "20261129_031334_6725ed",
+    "algorithm": "iphash",
+    "implementation": "python",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.084,
+    "completed": 200,
+    "successful": 200,
+    "failed": 0,
+    "throughput": 19.83,
+    "p50_ms": 503.19,
+    "p95_ms": 506.94,
+    "p99_ms": 510.88,
+    "distribution": {
+      "Hello from backend3": 200
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_031334_6725ed",
+    "algorithm": "iphash",
+    "implementation": "python",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.08,
+    "completed": 200,
+    "successful": 200,
+    "failed": 0,
+    "throughput": 19.84,
+    "p50_ms": 503.24,
+    "p95_ms": 505.27,
+    "p99_ms": 507.41,
+    "distribution": {
+      "Hello from backend3": 200
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_031334_6725ed",
+    "algorithm": "iphash",
+    "implementation": "python",
+    "repeat": 3,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.084,
+    "completed": 200,
+    "successful": 200,
+    "failed": 0,
+    "throughput": 19.83,
+    "p50_ms": 502.95,
+    "p95_ms": 506.35,
+    "p99_ms": 508.51,
+    "distribution": {
+      "Hello from backend3": 200
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_031334_6725ed",
+    "algorithm": "iphash",
+    "implementation": "haproxy",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.068,
+    "completed": 200,
+    "successful": 200,
+    "failed": 0,
+    "throughput": 19.87,
+    "p50_ms": 502.83,
+    "p95_ms": 504.82,
+    "p99_ms": 507.61,
+    "distribution": {
+      "Hello from backend3": 200
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_031334_6725ed",
+    "algorithm": "iphash",
+    "implementation": "haproxy",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.113,
+    "completed": 198,
+    "successful": 198,
+    "failed": 0,
+    "throughput": 19.58,
+    "p50_ms": 502.34,
+    "p95_ms": 506.45,
+    "p99_ms": 509.01,
+    "distribution": {
+      "Hello from backend3": 198
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_031334_6725ed",
+    "algorithm": "iphash",
+    "implementation": "haproxy",
+    "repeat": 3,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.066,
+    "completed": 200,
+    "successful": 200,
+    "failed": 0,
+    "throughput": 19.87,
+    "p50_ms": 502.45,
+    "p95_ms": 504.3,
+    "p99_ms": 505.08,
+    "distribution": {
+      "Hello from backend3": 200
+    },
+    "errors": {}
+  }
+]

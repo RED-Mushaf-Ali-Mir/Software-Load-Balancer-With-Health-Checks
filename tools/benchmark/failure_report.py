@@ -76,7 +76,7 @@ def summarize(runs):
     return result
 
 
-def render(folder):
+def render(folder, check_only=False):
     sections = []
     runs = []
     for path in sorted(folder.glob("c*.json"), key=lambda p: (int(p.stem[1:].split("-")[0]), p.stem)):
@@ -91,6 +91,19 @@ def render(folder):
         table = "<tr>" + "".join(f'<th scope="col">{h}</th>' for h in header) + "</tr>"
         for row in data["phases"]:
             table += "<tr>" + "".join(f"<td>{display(row[k])}</td>" for k in cells) + "</tr>"
+        timeline = ""
+        if "health_transitions" in data:
+            timeline = "<details><summary>Control timing and observed backend health</summary>"
+            for operation, issued in (("stop", "stop_s"), ("restart", "restart_s")):
+                timeline += (f"<p>{operation.title()} scheduled {data['scheduled_'+operation+'_s']:.2f} s, "
+                             f"issued {data[issued]:.2f} s, command completed {data[operation+'_completed_s']:.2f} s.</p>")
+            timeline += f"<p>Longest sampling gap {data['max_monitor_gap_s']:.3f} s.</p><ol>"
+            for i, observation in enumerate(data["health_transitions"]):
+                failures = {e["category"]:e["count"] for e in data["errors_by_observation"]
+                            if e["observation"] == i}
+                timeline += (f"<li>{observation['t_s']:.3f} s · {display(observation['health'])}"
+                             f" · subsequent errors {display(failures)}</li>")
+            timeline += "</ol></details>"
         sections.append(
             f"<section><h2>{data['concurrency']} concurrent requests</h2>"
             f"<p>Victim {escape(data.get('victim', 'backend2'))} · repetition {data.get('repetition', 1)} · {escape(data.get('network_profile', 'loopback'))}</p>"
@@ -102,11 +115,15 @@ def render(folder):
             f"<p>Minimum sampled outstanding requests {data['min_sampled_in_flight']} · "
             f"HAProxy frontend sessions (p05 / median) {data['frontend_sessions_p05']:.0f} / "
             f"{data['frontend_sessions_p50']:.0f}</p>"
-            f"<div><table>{table}</table></div><p><a href='{path.stem}.csv'>Phase CSV</a> · "
+            f"{timeline}<div><table>{table}</table></div><p><a href='{path.stem}.csv'>Phase CSV</a> · "
             f"<a href='{path.name}'>Full metrics (JSON)</a></p></section>"
         )
     if not sections:
         raise ValueError(f"No run files in {folder}")
+    if check_only:
+        return
+    if any(parent.name == "submitted-46240895411" for parent in (folder, *folder.parents)):
+        raise ValueError("Use --check for the immutable submitted dataset")
     html = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>HAProxy failure experiment</title>
 <style>body{font:16px/1.5 system-ui;color:#172532;margin:2rem auto;max-width:76rem;padding:0 1rem}
@@ -132,4 +149,6 @@ Phase totals use request completion time. Rates and latency percentiles use succ
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    render(parser.parse_args().folder)
+    parser.add_argument("--check", action="store_true", help="Validate without rewriting outputs")
+    args = parser.parse_args()
+    render(args.folder, args.check)

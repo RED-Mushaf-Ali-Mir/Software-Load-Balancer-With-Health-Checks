@@ -1,0 +1,5 @@
+experiment_id,algorithm,implementation,repeat,concurrency,target_duration_s,duration_s,completed,successful,failed,throughput,p50_ms,p95_ms,p99_ms,distribution,errors
+20261129_124414_9c6397,rr,python,1,10,5,5.481,260,260,0,47.44,102.45,502.93,506.99,"{'Hello from backend1': 87, 'Hello from backend3': 86, 'Hello from backend2': 87}",{}
+20261129_124414_9c6397,rr,python,2,10,5,5.474,258,258,0,47.13,102.39,503.04,505.52,"{'Hello from backend3': 86, 'Hello from backend2': 86, 'Hello from backend1': 86}",{}
+20261129_124414_9c6397,rr,haproxy,1,10,5,5.467,260,260,0,47.55,102.18,502.74,503.53,"{'Hello from backend1': 87, 'Hello from backend2': 87, 'Hello from backend3': 86}",{}
+20261129_124414_9c6397,rr,haproxy,2,10,5,5.467,258,258,0,47.19,102.17,502.77,503.77,"{'Hello from backend1': 86, 'Hello from backend3': 86, 'Hello from backend2': 86}",{}

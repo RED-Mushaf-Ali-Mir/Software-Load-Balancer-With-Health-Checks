@@ -1,0 +1,7 @@
+experiment_id,algorithm,implementation,repeat,concurrency,target_duration_s,duration_s,completed,successful,failed,throughput,p50_ms,p95_ms,p99_ms,distribution,errors
+20261129_031334_6725ed,iphash,python,1,10,10,10.084,200,200,0,19.83,503.19,506.94,510.88,{'Hello from backend3': 200},{}
+20261129_031334_6725ed,iphash,python,2,10,10,10.08,200,200,0,19.84,503.24,505.27,507.41,{'Hello from backend3': 200},{}
+20261129_031334_6725ed,iphash,python,3,10,10,10.084,200,200,0,19.83,502.95,506.35,508.51,{'Hello from backend3': 200},{}
+20261129_031334_6725ed,iphash,haproxy,1,10,10,10.068,200,200,0,19.87,502.83,504.82,507.61,{'Hello from backend3': 200},{}
+20261129_031334_6725ed,iphash,haproxy,2,10,10,10.113,198,198,0,19.58,502.34,506.45,509.01,{'Hello from backend3': 198},{}
+20261129_031334_6725ed,iphash,haproxy,3,10,10,10.066,200,200,0,19.87,502.45,504.3,505.08,{'Hello from backend3': 200},{}

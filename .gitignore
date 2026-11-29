@@ -6,3 +6,8 @@ venv/
 
 # Generated packet captures
 captures/
+
+# Scratch copies and freshly generated failure runs. Publish reviewed runs separately.
+/tools/benchmark/*.bak
+/results/benchmarks/failure/local-*/
+/results/benchmarks/failure/docker-*/

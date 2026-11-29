@@ -19,7 +19,10 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y haproxy
+      - name: Install HAProxy
+        run: |
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=10 install -y haproxy
       - run: |
           python3 -m unittest discover -s tools/benchmark/tests
           for cfg in backends/haproxy/*.cfg; do
@@ -59,7 +62,10 @@ jobs:
         profile: [normal, delay, bandwidth]
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y haproxy
+      - name: Install HAProxy
+        run: |
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=10 install -y haproxy
       - run: sudo tools/benchmark/routed.sh "${{ matrix.profile }}" --algo "${{ matrix.algorithm }}" --repeats 3
       - uses: actions/upload-artifact@v4
         if: always()

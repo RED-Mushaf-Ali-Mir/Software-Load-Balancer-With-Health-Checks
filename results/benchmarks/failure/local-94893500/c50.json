@@ -1,0 +1,113 @@
+{
+  "concurrency": 50,
+  "peak_in_flight": 50,
+  "min_sampled_in_flight": 50,
+  "max_monitor_gap_s": 0.1078817399975378,
+  "lb_cpu_percent": 10.186508205867872,
+  "stop_s": 30.05183851900074,
+  "down_s": 32.39505744900089,
+  "restart_s": 45.079786629998125,
+  "up_s": 45.3837245370014,
+  "phases": [
+    {
+      "phase": "all",
+      "start_s": 0,
+      "end_s": 60,
+      "successful": 13509,
+      "failed": 56,
+      "req_s": 225.15,
+      "backend1": 4935,
+      "backend2": 3680,
+      "backend3": 4894,
+      "p50_ms": 102.01485300058266,
+      "p95_ms": 502.8745021976647,
+      "p99_ms": 506.9254197596456,
+      "errors": {
+        "HTTP 502 or invalid body": 8,
+        "HTTP 503 or invalid body": 48
+      }
+    },
+    {
+      "phase": "baseline",
+      "start_s": 0,
+      "end_s": 30.05183851900074,
+      "successful": 7423,
+      "failed": 0,
+      "req_s": 247.0065182636561,
+      "backend1": 2491,
+      "backend2": 2483,
+      "backend3": 2449,
+      "p50_ms": 102.04343299847096,
+      "p95_ms": 503.19132979784627,
+      "p99_ms": 509.73227366237546,
+      "errors": {}
+    },
+    {
+      "phase": "detecting",
+      "start_s": 30.05183851900074,
+      "end_s": 32.39505744900089,
+      "successful": 134,
+      "failed": 8,
+      "req_s": 57.18629116742051,
+      "backend1": 47,
+      "backend2": 0,
+      "backend3": 87,
+      "p50_ms": 501.5980579992174,
+      "p95_ms": 503.2788429529319,
+      "p99_ms": 504.1126028178405,
+      "errors": {
+        "HTTP 502 or invalid body": 8
+      }
+    },
+    {
+      "phase": "down",
+      "start_s": 32.39505744900089,
+      "end_s": 45.079786629998125,
+      "successful": 2272,
+      "failed": 48,
+      "req_s": 179.1130080572506,
+      "backend1": 1160,
+      "backend2": 0,
+      "backend3": 1112,
+      "p50_ms": 3.277507501479704,
+      "p95_ms": 502.9973032498674,
+      "p99_ms": 504.2276535720157,
+      "errors": {
+        "HTTP 503 or invalid body": 48
+      }
+    },
+    {
+      "phase": "recovering",
+      "start_s": 45.079786629998125,
+      "end_s": 45.3837245370014,
+      "successful": 67,
+      "failed": 0,
+      "req_s": 220.4397623863296,
+      "backend1": 33,
+      "backend2": 0,
+      "backend3": 34,
+      "p50_ms": 501.0887089956668,
+      "p95_ms": 502.35846569703426,
+      "p99_ms": 502.7987893606769,
+      "errors": {}
+    },
+    {
+      "phase": "restored",
+      "start_s": 45.3837245370014,
+      "end_s": 60,
+      "successful": 3613,
+      "failed": 0,
+      "req_s": 247.190196240238,
+      "backend1": 1204,
+      "backend2": 1197,
+      "backend3": 1212,
+      "p50_ms": 101.97160599636845,
+      "p95_ms": 502.4155758001143,
+      "p99_ms": 503.1371219619177,
+      "errors": {}
+    }
+  ],
+  "backend": "local",
+  "algorithm": "rr",
+  "duration_s": 60
+}

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load Balancer Benchmarks</title>
+<style>
+body {
+    font: 15px system-ui, sans-serif;
+    background: #f5f7fb;
+    color: #172338;
+    max-width: 980px;
+    margin: 30px auto;
+    padding: 0 18px;
+}
+.card {
+    background: white;
+    border: 1px solid #dde3eb;
+    border-radius: 14px;
+    padding: 22px;
+    margin: 20px 0;
+}
+h2 { margin: 0; }
+h3 { margin-top: 24px; }
+small, .muted {
+    color: #65748a;
+    font-size: 12px;
+    font-weight: 400;
+}
+.metric-row {
+    display: grid;
+    grid-template-columns: 86px 1fr 120px;
+    gap: 12px;
+    align-items: center;
+    margin: 12px 0;
+}
+.track {
+    height: 21px;
+    background: #edf1f6;
+    border-radius: 5px;
+    overflow: hidden;
+}
+.fill { height: 100%; border-radius: 5px; }
+.python { background: #2367c8; }
+.haproxy { background: #1b9e77; }
+.stack {
+    display: flex;
+    height: 18px;
+    background: #edf1f6;
+    border-radius: 5px;
+    overflow: hidden;
+}
+.b1 { background: #2367c8; }
+.b2 { background: #e5a12a; }
+.b3 { background: #9b69ca; }
+.warning { color: #a13a20; }
+p { margin: 9px 0; }
+
+@media (max-width: 550px) {
+    .metric-row {
+        grid-template-columns: 65px 1fr 90px;
+        gap: 7px;
+        font-size: 12px;
+    }
+    .card { padding: 14px; }
+}
+</style>
+</head>
+<body>
+<h1>Load Balancer Benchmark Dashboard</h1>
+<p class="muted">
+Bars are scaled within each experiment, not across algorithms.
+</p>
+<section class="card"><h2>Round Robin</h2>
+<p class="muted">Session 20261129_030520_ace870 | 10 clients | 10 s/run</p>
+<h3>Throughput <small>Higher is better</small></h3>
+<div class="metric-row"><span>PYTHON</span><div class="track"><div class="fill python" style="width:100.00%"></div></div><strong>48.20 req/s</strong></div>
+<div class="metric-row"><span>HAPROXY</span><div class="track"><div class="fill haproxy" style="width:99.88%"></div></div><strong>48.14 req/s</strong></div>
+<h3>Average p95 latency <small>Lower is better</small></h3>
+<div class="metric-row"><span>PYTHON</span><div class="track"><div class="fill python" style="width:99.91%"></div></div><strong>503.13 ms</strong></div>
+<div class="metric-row"><span>HAPROXY</span><div class="track"><div class="fill haproxy" style="width:100.00%"></div></div><strong>503.58 ms</strong></div>
+<h3>Backend distribution <small>Successful responses</small></h3>
+<p><b>PYTHON</b> | 3 runs | SD: 0.07 req/s | Failures: 0</p>
+<div class="stack"><div class="seg b1" style="width:33.33%"></div><div class="seg b2" style="width:33.33%"></div><div class="seg b3" style="width:33.33%"></div></div>
+<p class="muted">B1: 504 (33.3%) | B2: 504 (33.3%) | B3: 504 (33.3%)</p>
+<p><b>HAPROXY</b> | 3 runs | SD: 0.10 req/s | Failures: 0</p>
+<div class="stack"><div class="seg b1" style="width:33.33%"></div><div class="seg b2" style="width:33.33%"></div><div class="seg b3" style="width:33.33%"></div></div>
+<p class="muted">B1: 504 (33.3%) | B2: 504 (33.3%) | B3: 504 (33.3%)</p>
+</section>
+<section class="card"><h2>Least Connections</h2>
+<p class="muted">Session 20261129_030817_42aa2c | 10 clients | 10 s/run</p>
+<h3>Throughput <small>Higher is better</small></h3>
+<div class="metric-row"><span>PYTHON</span><div class="track"><div class="fill python" style="width:86.51%"></div></div><strong>748.36 req/s</strong></div>
+<div class="metric-row"><span>HAPROXY</span><div class="track"><div class="fill haproxy" style="width:100.00%"></div></div><strong>865.08 req/s</strong></div>
+<h3>Average p95 latency <small>Lower is better</small></h3>
+<div class="metric-row"><span>PYTHON</span><div class="track"><div class="fill python" style="width:100.00%"></div></div><strong>42.18 ms</strong></div>
+<div class="metric-row"><span>HAPROXY</span><div class="track"><div class="fill haproxy" style="width:15.89%"></div></div><strong>6.70 ms</strong></div>
+<h3>Backend distribution <small>Successful responses</small></h3>
+<p><b>PYTHON</b> | 3 runs | SD: 16.17 req/s | Failures: 0</p>
+<div class="stack"><div class="seg b1" style="width:95.02%"></div><div class="seg b2" style="width:3.93%"></div><div class="seg b3" style="width:1.05%"></div></div>
+<p class="muted">B1: 21,659 (95.0%) | B2: 896 (3.9%) | B3: 240 (1.1%)</p>
+<p><b>HAPROXY</b> | 3 runs | SD: 21.89 req/s | Failures: 0</p>
+<div class="stack"><div class="seg b1" style="width:95.66%"></div><div class="seg b2" style="width:3.47%"></div><div class="seg b3" style="width:0.88%"></div></div>
+<p class="muted">B1: 25,805 (95.7%) | B2: 935 (3.5%) | B3: 237 (0.9%)</p>
+</section>
+<section class="card"><h2>IP / Source Hash</h2>
+<p class="muted">Session 20261129_031334_6725ed | 10 clients | 10 s/run</p>
+<h3>Throughput <small>Higher is better</small></h3>
+<div class="metric-row"><span>PYTHON</span><div class="track"><div class="fill python" style="width:100.00%"></div></div><strong>19.83 req/s</strong></div>
+<div class="metric-row"><span>HAPROXY</span><div class="track"><div class="fill haproxy" style="width:99.70%"></div></div><strong>19.77 req/s</strong></div>
+<h3>Average p95 latency <small>Lower is better</small></h3>
+<div class="metric-row"><span>PYTHON</span><div class="track"><div class="fill python" style="width:100.00%"></div></div><strong>506.19 ms</strong></div>
+<div class="metric-row"><span>HAPROXY</span><div class="track"><div class="fill haproxy" style="width:99.80%"></div></div><strong>505.19 ms</strong></div>
+<h3>Backend distribution <small>Successful responses</small></h3>
+<p><b>PYTHON</b> | 3 runs | SD: 0.01 req/s | Failures: 0</p>
+<div class="stack"><div class="seg b1" style="width:0.00%"></div><div class="seg b2" style="width:0.00%"></div><div class="seg b3" style="width:100.00%"></div></div>
+<p class="muted">B1: 0 (0.0%) | B2: 0 (0.0%) | B3: 600 (100.0%)</p>
+<p><b>HAPROXY</b> | 3 runs | SD: 0.17 req/s | Failures: 0</p>
+<div class="stack"><div class="seg b1" style="width:0.00%"></div><div class="seg b2" style="width:0.00%"></div><div class="seg b3" style="width:100.00%"></div></div>
+<p class="muted">B1: 0 (0.0%) | B2: 0 (0.0%) | B3: 598 (100.0%)</p>
+</section>
+<p class="muted">
+Latency values are averages of per-run percentiles, not pooled
+request percentiles. Single-source-IP hashing is not a multi-client
+distribution test.
+</p>
+</body>
+</html>

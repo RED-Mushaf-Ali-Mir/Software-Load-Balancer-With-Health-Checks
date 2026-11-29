@@ -1,0 +1,90 @@
+[
+  {
+    "experiment_id": "20261129_124414_9c6397",
+    "algorithm": "rr",
+    "implementation": "python",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 5,
+    "duration_s": 5.481,
+    "completed": 260,
+    "successful": 260,
+    "failed": 0,
+    "throughput": 47.44,
+    "p50_ms": 102.45,
+    "p95_ms": 502.93,
+    "p99_ms": 506.99,
+    "distribution": {
+      "Hello from backend1": 87,
+      "Hello from backend3": 86,
+      "Hello from backend2": 87
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_124414_9c6397",
+    "algorithm": "rr",
+    "implementation": "python",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 5,
+    "duration_s": 5.474,
+    "completed": 258,
+    "successful": 258,
+    "failed": 0,
+    "throughput": 47.13,
+    "p50_ms": 102.39,
+    "p95_ms": 503.04,
+    "p99_ms": 505.52,
+    "distribution": {
+      "Hello from backend3": 86,
+      "Hello from backend2": 86,
+      "Hello from backend1": 86
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_124414_9c6397",
+    "algorithm": "rr",
+    "implementation": "haproxy",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 5,
+    "duration_s": 5.467,
+    "completed": 260,
+    "successful": 260,
+    "failed": 0,
+    "throughput": 47.55,
+    "p50_ms": 102.18,
+    "p95_ms": 502.74,
+    "p99_ms": 503.53,
+    "distribution": {
+      "Hello from backend1": 87,
+      "Hello from backend2": 87,
+      "Hello from backend3": 86
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_124414_9c6397",
+    "algorithm": "rr",
+    "implementation": "haproxy",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 5,
+    "duration_s": 5.467,
+    "completed": 258,
+    "successful": 258,
+    "failed": 0,
+    "throughput": 47.19,
+    "p50_ms": 102.17,
+    "p95_ms": 502.77,
+    "p99_ms": 503.77,
+    "distribution": {
+      "Hello from backend1": 86,
+      "Hello from backend3": 86,
+      "Hello from backend2": 86
+    },
+    "errors": {}
+  }
+]

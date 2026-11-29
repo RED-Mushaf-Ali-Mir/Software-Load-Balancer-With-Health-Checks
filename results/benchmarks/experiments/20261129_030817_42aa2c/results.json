@@ -1,0 +1,134 @@
+[
+  {
+    "experiment_id": "20261129_030817_42aa2c",
+    "algorithm": "leastconn",
+    "implementation": "python",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.18,
+    "completed": 7432,
+    "successful": 7432,
+    "failed": 0,
+    "throughput": 730.03,
+    "p50_ms": 3.9,
+    "p95_ms": 102.63,
+    "p99_ms": 503.12,
+    "distribution": {
+      "Hello from backend1": 7054,
+      "Hello from backend2": 298,
+      "Hello from backend3": 80
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_030817_42aa2c",
+    "algorithm": "leastconn",
+    "implementation": "python",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.161,
+    "completed": 7666,
+    "successful": 7666,
+    "failed": 0,
+    "throughput": 754.42,
+    "p50_ms": 3.79,
+    "p95_ms": 11.69,
+    "p99_ms": 502.84,
+    "distribution": {
+      "Hello from backend3": 80,
+      "Hello from backend1": 7285,
+      "Hello from backend2": 301
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_030817_42aa2c",
+    "algorithm": "leastconn",
+    "implementation": "python",
+    "repeat": 3,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.119,
+    "completed": 7697,
+    "successful": 7697,
+    "failed": 0,
+    "throughput": 760.62,
+    "p50_ms": 3.82,
+    "p95_ms": 12.21,
+    "p99_ms": 503.15,
+    "distribution": {
+      "Hello from backend1": 7320,
+      "Hello from backend2": 297,
+      "Hello from backend3": 80
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_030817_42aa2c",
+    "algorithm": "leastconn",
+    "implementation": "haproxy",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.423,
+    "completed": 9181,
+    "successful": 9181,
+    "failed": 0,
+    "throughput": 880.86,
+    "p50_ms": 3.23,
+    "p95_ms": 6.29,
+    "p99_ms": 104.82,
+    "distribution": {
+      "Hello from backend3": 78,
+      "Hello from backend1": 8788,
+      "Hello from backend2": 315
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_030817_42aa2c",
+    "algorithm": "leastconn",
+    "implementation": "haproxy",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.333,
+    "completed": 9034,
+    "successful": 9034,
+    "failed": 0,
+    "throughput": 874.3,
+    "p50_ms": 3.26,
+    "p95_ms": 5.89,
+    "p99_ms": 104.79,
+    "distribution": {
+      "Hello from backend2": 312,
+      "Hello from backend1": 8643,
+      "Hello from backend3": 79
+    },
+    "errors": {}
+  },
+  {
+    "experiment_id": "20261129_030817_42aa2c",
+    "algorithm": "leastconn",
+    "implementation": "haproxy",
+    "repeat": 3,
+    "concurrency": 10,
+    "target_duration_s": 10,
+    "duration_s": 10.43,
+    "completed": 8762,
+    "successful": 8762,
+    "failed": 0,
+    "throughput": 840.09,
+    "p50_ms": 3.33,
+    "p95_ms": 7.93,
+    "p99_ms": 106.84,
+    "distribution": {
+      "Hello from backend2": 308,
+      "Hello from backend1": 8374,
+      "Hello from backend3": 80
+    },
+    "errors": {}
+  }
+]

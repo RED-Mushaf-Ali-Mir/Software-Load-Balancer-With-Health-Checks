@@ -5,7 +5,7 @@ from html import escape
 from pathlib import Path
 from statistics import mean, stdev
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "results/benchmarks/experiments"
 DEST = ROOT / "results/benchmarks/reports/dashboard.html"
 

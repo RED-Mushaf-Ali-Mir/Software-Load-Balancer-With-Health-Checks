@@ -1,0 +1,120 @@
+[
+  {
+    "experiment_id": "20261129_131132_ebd433",
+    "algorithm": "rr",
+    "implementation": "python",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 8,
+    "duration_s": 8.415,
+    "completed": 412,
+    "successful": 355,
+    "failed": 57,
+    "throughput": 42.19,
+    "p50_ms": 102.66,
+    "p95_ms": 504.1,
+    "p99_ms": 507.85,
+    "distribution": {
+      "Hello from backend1": 150,
+      "Hello from backend3": 151,
+      "Hello from backend2": 54
+    },
+    "errors": {
+      "invalid_response": 52,
+      "RemoteDisconnected": 5
+    },
+    "scenario": "backend_failure",
+    "failure_backend": "cn-backend2",
+    "failure_target_s": 3.0,
+    "failure_trigger_at_s": 3.0,
+    "failure_killed_at_s": 3.692
+  },
+  {
+    "experiment_id": "20261129_131132_ebd433",
+    "algorithm": "rr",
+    "implementation": "haproxy",
+    "repeat": 1,
+    "concurrency": 10,
+    "target_duration_s": 8,
+    "duration_s": 8.483,
+    "completed": 264,
+    "successful": 251,
+    "failed": 13,
+    "throughput": 29.59,
+    "p50_ms": 102.26,
+    "p95_ms": 503.33,
+    "p99_ms": 504.73,
+    "distribution": {
+      "Hello from backend3": 99,
+      "Hello from backend2": 54,
+      "Hello from backend1": 98
+    },
+    "errors": {
+      "invalid_response": 13
+    },
+    "scenario": "backend_failure",
+    "failure_backend": "cn-backend2",
+    "failure_target_s": 3.0,
+    "failure_trigger_at_s": 3.001,
+    "failure_killed_at_s": 3.547
+  },
+  {
+    "experiment_id": "20261129_131132_ebd433",
+    "algorithm": "rr",
+    "implementation": "haproxy",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 8,
+    "duration_s": 8.487,
+    "completed": 263,
+    "successful": 251,
+    "failed": 12,
+    "throughput": 29.57,
+    "p50_ms": 102.27,
+    "p95_ms": 504.05,
+    "p99_ms": 506.4,
+    "distribution": {
+      "Hello from backend2": 55,
+      "Hello from backend1": 98,
+      "Hello from backend3": 98
+    },
+    "errors": {
+      "invalid_response": 12
+    },
+    "scenario": "backend_failure",
+    "failure_backend": "cn-backend2",
+    "failure_target_s": 3.0,
+    "failure_trigger_at_s": 3.0,
+    "failure_killed_at_s": 3.565
+  },
+  {
+    "experiment_id": "20261129_131132_ebd433",
+    "algorithm": "rr",
+    "implementation": "python",
+    "repeat": 2,
+    "concurrency": 10,
+    "target_duration_s": 8,
+    "duration_s": 8.433,
+    "completed": 412,
+    "successful": 356,
+    "failed": 56,
+    "throughput": 42.21,
+    "p50_ms": 102.67,
+    "p95_ms": 506.77,
+    "p99_ms": 511.59,
+    "distribution": {
+      "Hello from backend2": 55,
+      "Hello from backend1": 150,
+      "Hello from backend3": 151
+    },
+    "errors": {
+      "invalid_response": 53,
+      "RemoteDisconnected": 3
+    },
+    "scenario": "backend_failure",
+    "failure_backend": "cn-backend2",
+    "failure_target_s": 3.0,
+    "failure_trigger_at_s": 3.001,
+    "failure_killed_at_s": 3.806
+  }
+]

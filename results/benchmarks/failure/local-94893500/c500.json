@@ -1,0 +1,114 @@
+{
+  "concurrency": 500,
+  "peak_in_flight": 500,
+  "min_sampled_in_flight": 500,
+  "max_monitor_gap_s": 0.19963983400521101,
+  "lb_cpu_percent": 60.2850511403727,
+  "stop_s": 30.005339028997696,
+  "down_s": 33.05855365000025,
+  "restart_s": 45.02091914899938,
+  "up_s": 46.11996743099735,
+  "phases": [
+    {
+      "phase": "all",
+      "start_s": 0,
+      "end_s": 60,
+      "successful": 118528,
+      "failed": 572,
+      "req_s": 1975.4666666666667,
+      "backend1": 43738,
+      "backend2": 31359,
+      "backend3": 43431,
+      "p50_ms": 123.62711800233228,
+      "p95_ms": 552.0003385518065,
+      "p99_ms": 624.2211115577807,
+      "errors": {
+        "HTTP 502 or invalid body": 80,
+        "HTTP 503 or invalid body": 492
+      }
+    },
+    {
+      "phase": "baseline",
+      "start_s": 0,
+      "end_s": 30.005339028997696,
+      "successful": 64920,
+      "failed": 0,
+      "req_s": 2163.614946568681,
+      "backend1": 21796,
+      "backend2": 21717,
+      "backend3": 21407,
+      "p50_ms": 122.9534935009724,
+      "p95_ms": 547.9774575505871,
+      "p99_ms": 582.9659707462268,
+      "errors": {}
+    },
+    {
+      "phase": "detecting",
+      "start_s": 30.005339028997696,
+      "end_s": 33.05855365000025,
+      "successful": 1400,
+      "failed": 95,
+      "req_s": 458.5331114195622,
+      "backend1": 512,
+      "backend2": 7,
+      "backend3": 881,
+      "p50_ms": 502.2626774989476,
+      "p95_ms": 519.4766075492225,
+      "p99_ms": 532.9921724731685,
+      "errors": {
+        "HTTP 502 or invalid body": 80,
+        "HTTP 503 or invalid body": 15
+      }
+    },
+    {
+      "phase": "down",
+      "start_s": 33.05855365000025,
+      "end_s": 45.02091914899938,
+      "successful": 21537,
+      "failed": 477,
+      "req_s": 1800.3964184008553,
+      "backend1": 10961,
+      "backend2": 0,
+      "backend3": 10576,
+      "p50_ms": 63.50237299920991,
+      "p95_ms": 528.7768946000142,
+      "p99_ms": 546.1325306014623,
+      "errors": {
+        "HTTP 503 or invalid body": 477
+      }
+    },
+    {
+      "phase": "recovering",
+      "start_s": 45.02091914899938,
+      "end_s": 46.11996743099735,
+      "successful": 1635,
+      "failed": 0,
+      "req_s": 1487.65074908968,
+      "backend1": 807,
+      "backend2": 0,
+      "backend3": 828,
+      "p50_ms": 545.7288479956333,
+      "p95_ms": 643.183282699465,
+      "p99_ms": 670.0084409383999,
+      "errors": {}
+    },
+    {
+      "phase": "restored",
+      "start_s": 46.11996743099735,
+      "end_s": 60,
+      "successful": 29036,
+      "failed": 0,
+      "req_s": 2091.925927093583,
+      "backend1": 9662,
+      "backend2": 9635,
+      "backend3": 9739,
+      "p50_ms": 124.93384600384161,
+      "p95_ms": 578.4616487471794,
+      "p99_ms": 680.2903674499249,
+      "errors": {}
+    }
+  ],
+  "backend": "local",
+  "algorithm": "rr",
+  "duration_s": 60
+}

@@ -1,0 +1,7 @@
+experiment_id,algorithm,implementation,repeat,concurrency,target_duration_s,duration_s,completed,successful,failed,throughput,p50_ms,p95_ms,p99_ms,distribution,errors
+20261129_030817_42aa2c,leastconn,python,1,10,10,10.18,7432,7432,0,730.03,3.9,102.63,503.12,"{'Hello from backend1': 7054, 'Hello from backend2': 298, 'Hello from backend3': 80}",{}
+20261129_030817_42aa2c,leastconn,python,2,10,10,10.161,7666,7666,0,754.42,3.79,11.69,502.84,"{'Hello from backend3': 80, 'Hello from backend1': 7285, 'Hello from backend2': 301}",{}
+20261129_030817_42aa2c,leastconn,python,3,10,10,10.119,7697,7697,0,760.62,3.82,12.21,503.15,"{'Hello from backend1': 7320, 'Hello from backend2': 297, 'Hello from backend3': 80}",{}
+20261129_030817_42aa2c,leastconn,haproxy,1,10,10,10.423,9181,9181,0,880.86,3.23,6.29,104.82,"{'Hello from backend3': 78, 'Hello from backend1': 8788, 'Hello from backend2': 315}",{}
+20261129_030817_42aa2c,leastconn,haproxy,2,10,10,10.333,9034,9034,0,874.3,3.26,5.89,104.79,"{'Hello from backend2': 312, 'Hello from backend1': 8643, 'Hello from backend3': 79}",{}
+20261129_030817_42aa2c,leastconn,haproxy,3,10,10,10.43,8762,8762,0,840.09,3.33,7.93,106.84,"{'Hello from backend2': 308, 'Hello from backend1': 8374, 'Hello from backend3': 80}",{}
