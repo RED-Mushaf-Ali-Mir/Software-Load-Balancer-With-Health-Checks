@@ -5,7 +5,7 @@ Status: in progress
 
 A Python asyncio reverse proxy that spreads HTTP requests across several backend servers.
 It supports three balancing algorithms (round robin, least connections, IP hash).
-Active health checks and dynamic weights are planned (see Roadmap).
+Active health checks remove a backend after consecutive failures and restore it after one successful probe.
 
 ## Project structure
 
@@ -66,7 +66,8 @@ backends:
   - {host: 127.0.0.1, port: 9001}
   - {host: 127.0.0.1, port: 9002}
   - {host: 127.0.0.1, port: 9003}
-health: {interval_s: 1, fail_threshold: 3}   # used once health checks land
+health: {interval_s: 1, fail_threshold: 3}
+upstream_timeout_s: 10  # connect, write, and read idle timeout
 ```
 
 Change addresses here, not in the code.
@@ -83,7 +84,7 @@ Change addresses here, not in the code.
 - [x] TCP echo server and asyncio basics
 - [x] Reverse proxy, 502/503 handling
 - [x] Round robin, least connections, IP hash, config file
-- [ ] Active health checks (GET /health every 1 s, down after 3 failures)
+- [x] Active health checks (GET /health every 1 s, down after 3 failures)
 - [ ] Keep-alive and request bodies
 - [ ] Optional dynamic weights
 - [ ] Routed topology, tc netem, HAProxy comparison, benchmarks, report

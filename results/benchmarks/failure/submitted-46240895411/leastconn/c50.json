@@ -1,0 +1,115 @@
+{
+  "frontend_sessions_p50": 49.0,
+  "frontend_sessions_p05": 47.25,
+  "concurrency": 50,
+  "peak_in_flight": 50,
+  "min_sampled_in_flight": 50,
+  "max_monitor_gap_s": 0.10242020500000137,
+  "lb_cpu_percent": 32.74204821407392,
+  "stop_s": 30.034872263000004,
+  "down_s": 32.65805117199999,
+  "restart_s": 45.054731886000006,
+  "up_s": 45.662120652999995,
+  "phases": [
+    {
+      "phase": "all",
+      "start_s": 0,
+      "end_s": 60,
+      "successful": 112304,
+      "failed": 239,
+      "req_s": 1871.7333333333333,
+      "backend1": 102836,
+      "backend2": 7259,
+      "backend3": 2209,
+      "p50_ms": 4.384879000006947,
+      "p95_ms": 102.60263429999874,
+      "p99_ms": 503.51237262999734,
+      "errors": {
+        "HTTP 502 or invalid body": 222,
+        "HTTP 503 or invalid body": 17
+      }
+    },
+    {
+      "phase": "baseline",
+      "start_s": 0,
+      "end_s": 30.034872263000004,
+      "successful": 56503,
+      "failed": 0,
+      "req_s": 1881.2465558445579,
+      "backend1": 50611,
+      "backend2": 4903,
+      "backend3": 989,
+      "p50_ms": 4.4735840000029725,
+      "p95_ms": 102.81964070000171,
+      "p99_ms": 503.55329811999667,
+      "errors": {}
+    },
+    {
+      "phase": "detecting",
+      "start_s": 30.034872263000004,
+      "end_s": 32.65805117199999,
+      "successful": 4483,
+      "failed": 222,
+      "req_s": 1708.9951373957233,
+      "backend1": 4396,
+      "backend2": 2,
+      "backend3": 85,
+      "p50_ms": 4.157824000003529,
+      "p95_ms": 7.345492900002169,
+      "p99_ms": 502.98496480000813,
+      "errors": {
+        "HTTP 502 or invalid body": 222
+      }
+    },
+    {
+      "phase": "down",
+      "start_s": 32.65805117199999,
+      "end_s": 45.054731886000006,
+      "successful": 23046,
+      "failed": 17,
+      "req_s": 1859.0460246324915,
+      "backend1": 22437,
+      "backend2": 0,
+      "backend3": 609,
+      "p50_ms": 4.159387999997932,
+      "p95_ms": 6.708605500001852,
+      "p99_ms": 504.0707865000094,
+      "errors": {
+        "HTTP 503 or invalid body": 17
+      }
+    },
+    {
+      "phase": "recovering",
+      "start_s": 45.054731886000006,
+      "end_s": 45.662120652999995,
+      "successful": 925,
+      "failed": 0,
+      "req_s": 1522.9125895244233,
+      "backend1": 900,
+      "backend2": 0,
+      "backend3": 25,
+      "p50_ms": 4.645900999989294,
+      "p95_ms": 8.796130200008175,
+      "p99_ms": 505.0273133999991,
+      "errors": {}
+    },
+    {
+      "phase": "restored",
+      "start_s": 45.662120652999995,
+      "end_s": 60,
+      "successful": 27347,
+      "failed": 0,
+      "req_s": 1907.3252981252047,
+      "backend1": 24492,
+      "backend2": 2354,
+      "backend3": 501,
+      "p50_ms": 4.443428000001859,
+      "p95_ms": 102.57461309999911,
+      "p99_ms": 502.9982692200002,
+      "errors": {}
+    }
+  ],
+  "backend": "docker",
+  "algorithm": "leastconn",
+  "duration_s": 60
+}

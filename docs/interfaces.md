@@ -42,7 +42,7 @@ Behaviour:
 
 ## 3. HAProxy reference (Friend 2)
 
-Same listen port 8080, same backends, equivalent settings so the comparison is fair:
+Listen on port 8081 alongside the Python proxy on port 8080, with the same backends, equivalent settings so the comparison is fair:
 
 - `balance roundrobin` / `leastconn` / `source` (client-IP hash)
 - `option httpchk GET /health`
