@@ -111,12 +111,13 @@ async def watch(backend, interval, fail_threshold, timeout):
         await asyncio.sleep(interval)       
     
 
-def make_handler (balancer):
+def make_handler(balancer, upstream_timeout=10.0):
     async def handle_client(client_reader , client_writer):
         client_addr = client_writer.get_extra_info("peername")
         client_ip = client_addr[0]
         backend_writer = None
         backend = None
+        response_started = False
 
         try:
             request = await client_reader.readuntil(b"\r\n\r\n")
@@ -130,24 +131,31 @@ def make_handler (balancer):
             backend = picked
 
             try:
-                backend_reader , backend_writer = await asyncio.open_connection(backend.host, backend.port)
+                backend_reader , backend_writer = await asyncio.wait_for(
+                    asyncio.open_connection(backend.host, backend.port), upstream_timeout)
 
+            except asyncio.TimeoutError:
+                raise
             except OSError:
                 await send_error(client_writer, "502 Bad Gateway",
                                  f"Backend {backend.name} unreachable")
                 return
 
             backend_writer.write(request)
-            await backend_writer.drain()
+            await asyncio.wait_for(backend_writer.drain(), upstream_timeout)
 
             while True:
-                chunk = await backend_reader.read(4096)
+                chunk = await asyncio.wait_for(backend_reader.read(4096), upstream_timeout)
                 if not chunk:
                     break
+                response_started = True
                 client_writer.write(chunk)
                 await client_writer.drain()
             print(f"Served {client_addr} via backend {backend.port}")
 
+        except asyncio.TimeoutError:
+            if not response_started:
+                await send_error(client_writer, "504 Gateway Timeout", "Backend timed out")
         except asyncio.IncompleteReadError:
             pass
 
@@ -181,7 +189,7 @@ async def main():
         for b in backends
     ]
     host, port = cfg["listen"]["host"], cfg["listen"]["port"]
-    server = await asyncio.start_server(make_handler(balancer), host, port)
+    server = await asyncio.start_server(make_handler(balancer, cfg.get("upstream_timeout_s", 10.0)), host, port)
     print(f"LB on {host}:{port}, algo={args.algo}, backends={[b.name for b in backends]}")
     
     async with server:

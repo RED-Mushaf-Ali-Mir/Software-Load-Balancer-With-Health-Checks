@@ -60,3 +60,44 @@ load-balancer performance.
 - Measure failure detection and recovery
 - Test network impairment scenarios
 - Generate comparative performance graphs
+
+## Timed failure and recovery
+
+On Linux with HAProxy, Docker, and Python 3.10+, run from the repository root:
+
+```sh
+python3 tools/benchmark/failure.py --backend docker --algo rr
+```
+
+The runner creates three temporary Nginx containers on loopback ports 19001–19003
+and HAProxy on 8080. Use `--port 8081` for side-by-side operation, or
+`SLB_PORT=8080 haproxy -db -f backends/haproxy/haproxy.cfg` when starting
+HAProxy directly. Its default frontend remains 8081. The configs close HTTP
+connections and check for HTTP 200 every second, with three failures to go
+down and one successful check to return. The runner sends a keep-alive request
+during preflight and verifies the close header and EOF.
+
+Each run holds 50, 200 or 500 closed-loop client workers for 60 seconds, issuing
+a new GET after each response. Backend 2 stops at 30 seconds and restarts at
+45 seconds; HAProxy health transitions are sampled approximately every 100 ms.
+The JSON records actual action and observation times relative to load start.
+Failure detection and recovery delays include polling uncertainty and the time
+to execute the stop/start command. CPU usage is HAProxy process time as a
+percentage of one logical CPU. Outstanding requests include connection setup;
+sampled HAProxy frontend sessions measure accepted concurrency independently.
+IP hash uses a single loopback client IP, so requests can remain on a single
+backend even while the health checker observes backend 2 going down.
+
+Open the generated `dashboard.html` beside the CSV and JSON in
+`results/benchmarks/failure/<run>/`. Counts are by completion time; requests
+outstanding at the 60-second cutoff are cancelled and excluded. Each phase's
+throughput is successful completions divided by its actual wall time; p50,
+p95 and p99 cover successful requests. Health polls use the HAProxy stats
+socket and do not count as workload requests. The dashboard generator
+checks CSV/JSON agreement, phase totals and latency ordering.
+
+`--backend local` uses the project's asyncio development backends with the same
+delays. Docker and local results are labeled separately. The Docker failure
+benchmark workflow runs each algorithm on its own GitHub-hosted runner and
+uploads the measurements. These are loopback measurements for one run per
+configuration; network-namespace and netem trials are separate experiments.
