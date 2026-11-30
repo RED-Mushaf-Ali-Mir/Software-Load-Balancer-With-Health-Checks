@@ -41,8 +41,26 @@ ol#history{max-height:15rem;overflow:auto;background:white;padding-block:.5rem}i
 <section><details><summary>Live events</summary><ol id="history"></ol></details></section>
 <section><h2>Live measurements</h2><p>Routed Python proxy · round robin · one sequential client · six requests per phase.
 Throughput counts successful replies per elapsed batch second. Client p95 includes starting curl in the namespace. Values update after each successful reply.</p>
-<table><caption>Current run · phase-to-date</caption><thead><tr><th>Phase</th><th>Replies</th><th>Requests/s</th><th>p95 (ms)</th></tr></thead><tbody id="measurements"></tbody></table>
-<p id="timings">Waiting for backend2 stop and restart.</p></section></main>
+<table><caption>Current run · phase-to-date</caption><thead><tr><th>Phase</th><th>Replies</th><th>Requests/s</th><th>p95 (ms)</th><th>Elapsed (s)</th></tr></thead><tbody id="measurements"></tbody></table>
+<p id="latest-measure">Waiting for the first measured reply.</p>
+<p id="timings">Waiting for backend2 stop and restart.</p></section>
+<section><h2>Saved measurements</h2>
+<p>Each timed trial below ran for 60 seconds. Totals sum the measurement windows and exclude setup, warm-up and cleanup.</p>
+<table><caption>Recorded benchmark coverage</caption><thead><tr><th>Experiment</th><th>Algorithms and clients</th><th>Trials</th><th>Timed total</th></tr></thead><tbody>
+<tr><td>Loopback steady state · Python and HAProxy</td><td>Round robin, least connections, IP hash · 50, 200, 500</td><td>54</td><td>54 min</td></tr>
+<tr><td>Loopback outage · Python and HAProxy</td><td>Round robin · 50</td><td>6</td><td>6 min</td></tr>
+<tr><td>Corrected proxy loopback control · Python and HAProxy</td><td>Round robin · 50</td><td>6</td><td>6 min</td></tr>
+<tr><td>Routed Python · three network profiles</td><td>All three algorithms · 50, 200, 500</td><td>81</td><td>81 min</td></tr>
+<tr><td>Routed HAProxy · same-host controls</td><td>Round robin · 50 across three profiles</td><td>9</td><td>9 min</td></tr>
+<tr><td>Historical routed HAProxy · separate hosts/series</td><td>All three algorithms · 50, 200, 500 across three profiles</td><td>81</td><td>81 min</td></tr>
+</tbody></table>
+<p>Separate 14-second source-hash diagnostics stopped the backend selected by the client. The 60-second trials above supply the comparison figures and tables.</p>
+<details><summary>Steady-state throughput and p95 · three runs per bar</summary>
+<img src="/throughput.png" alt="Successful requests per second for each algorithm and load">
+<img src="/latency_p95.png" alt="95th percentile latency for each algorithm and load"></details>
+<details><summary>Loopback outage · stop, DOWN, restart and UP</summary>
+<img src="/failure-timeline.png" alt="Backend2 outage timeline for the six round-robin trials"></details>
+</section></main>
 <script>
 const counts=[0,0,0], probes=['waiting','waiting','waiting'];
 const stages=['Environment','Topology','Backends','Rotation','Failover','Cleanup'];
@@ -83,8 +101,9 @@ document.querySelector('#replay').onclick=()=>{
 const measurements=new Map(), transitions=new Map();
 function show(line){
  if(line.startsWith('Measure ')){
-   const [phase,n,rate,p95]=line.slice(8).split('|');
-   measurements.set(phase,[n,Number(rate),Number(p95)]);
+   const [phase,n,rate,p95,id,ms,elapsed]=line.slice(8).split('|');
+   measurements.set(phase,[n,Number(rate),Number(p95),elapsed]);
+   document.querySelector('#latest-measure').textContent='Latest sample: request '+id+' took '+ms+' ms ('+phase+').';
    const body=document.querySelector('#measurements');body.replaceChildren();
    for(const [label,values] of measurements){
      const row=body.insertRow();row.insertCell().textContent=label;row.insertCell().textContent=values[0];
@@ -94,6 +113,7 @@ function show(line){
        bar.value=values[index];bar.setAttribute('aria-label',index===1?'Requests per second':'p95 milliseconds');
        cell.append(bar,document.createTextNode(' '+values[index]));
      }
+     row.insertCell().textContent=values[3];
    }
    return;
  }

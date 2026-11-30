@@ -75,7 +75,7 @@ def show_rotation(expected, phase):
             lower = int(position)
             p95 = ordered[lower] + (position - lower) * (ordered[min(lower + 1, len(ordered) - 1)] - ordered[lower])
             rate = len(ordered) / (now - batch_start)
-            print(f"Measure {phase}|{len(ordered)}|{rate:.2f}|{p95:.1f}", flush=True)
+            print(f"Measure {phase}|{len(ordered)}|{rate:.2f}|{p95:.1f}|{rid}|{latencies[-1]:.1f}|{now - batch_start:.3f}", flush=True)
         print(body, flush=True)
         replies.append(body)
     if Counter(replies) != Counter({f"Hello from {name}": 6 // len(expected) for name in expected}):
