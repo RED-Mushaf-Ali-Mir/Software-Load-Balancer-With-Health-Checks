@@ -1,6 +1,6 @@
 <h1 align="center">Software Load Balancer with Health Checks</h1>
 <p align="center"><strong>CS3001 Computer Networks</strong><br>Abbas Ahmed · Aazan Noor Khuwaja · Mushaf Ali Mir</p>
-<p align="center"><a href="#instructor-presentation">Run the presentation</a> · <a href="#presenter-walkthrough">Presenter walkthrough</a> · <a href="docs/benchmark/evidence/README.md">View results</a> · <a href="docs/report/project.pdf">Read the report</a></p>
+<p align="center"><a href="#instructor-presentation">Run the presentation</a> · <a href="#manual-network-walkthrough">Manual network walkthrough</a> · <a href="docs/benchmark/evidence/README.md">View results</a> · <a href="docs/report/project.pdf">Read the report</a></p>
 
 ## How a request travels
 
@@ -10,12 +10,6 @@ A client sends HTTP requests to one frontend. The Python proxy selects a healthy
 client ── first TCP connection ──► Python proxy
                                       └── second TCP connection ──► r1 ──► r2 ──► selected Docker backend
 ```
-
-| Member | What they built | Where to look |
-|---|---|---|
-| Abbas Ahmed | The two-router network that carries traffic between the proxy and backends | [Topology and addresses](network/topology.md) |
-| Mushaf Ali Mir | The Python proxy that selects a backend and checks its health | [Proxy implementation](src/proxy.py) |
-| Aazan Noor Khuwaja | The Docker backend services, HAProxy reference and benchmark tooling | [Backend services](backends/nginx/) · [Benchmark guide](tools/benchmark/README.md) |
 
 [Command flowchart](docs/presentation-flow.md) · [Shared interface contract](docs/interfaces.md)
 
@@ -50,7 +44,7 @@ Open the printed loopback URL. The first run builds the backend image and may ne
 | Restart backend2, then UP: 2 / 2 / 2 | One successful probe restores it to rotation. |
 | Cleanup and final result | The launcher removes its own temporary services, holders and image. With the visual view, press Enter when finished reviewing the result. |
 
-[Presenter roles and walkthrough](#presenter-walkthrough) · [Client capture](docs/packet-traces/client-http.pcapng) · [Upstream capture](docs/packet-traces/routed-http.pcapng)
+[Manual network walkthrough](#manual-network-walkthrough) · [Client capture](docs/packet-traces/client-http.pcapng) · [Upstream capture](docs/packet-traces/routed-http.pcapng)
 
 ## Run manually on localhost
 
@@ -77,7 +71,7 @@ haproxy -db -f backends/haproxy/haproxy.cfg   # defaults to :8081
 curl -i http://127.0.0.1:8081/health
 ```
 
-The backend containers can be started by the disposable `failure.py` runner; it manages its *own* temporary backend ports `19001`–`19003` and removes only its owned resources on exit. Do not run failure tests while teammates are using those same lab resources.
+The backend containers can be started by the disposable `failure.py` runner; it manages its *own* temporary backend ports `19001`–`19003` and removes only its owned resources on exit. Do not run failure tests while other processes are using those same lab resources.
 
 ## Verification and benchmarks
 
@@ -139,55 +133,25 @@ sudo bash -c 'ulimit -Sn 65536 && exec python3 tools/benchmark/routed_matrix.py 
 
 | Directory | Responsibility |
 |---|---|
-| `src/` | Mushaf's Python load balancer and supporting code |
-| `network/` | Abbas's topology, namespace setup, routing and netem scripts |
+| `src/` | Python load balancer and supporting code |
+| `network/` | Topology, namespace setup, routing and netem scripts |
 | `backends/nginx/` | Three Dockerized Nginx + Python test services, driven by environment variables |
 | `backends/haproxy/` | HAProxy configurations for the three algorithms |
 | `tools/benchmark/` | Paired baseline runner, failure runner, checks, statistics, plots and tests |
 | `scripts/` | Local offline/live checks and orchestration for baseline comparisons |
-| `docs/interfaces.md` | Shared integration contract (coordinate changes with the team) |
-| `docs/benchmark/` | Measurement methods, latest findings and integration handoff |
+| `docs/interfaces.md` | Shared integration contract |
+| `docs/benchmark/` | Measurement methods, latest findings and coverage |
 | `docs/benchmark/evidence/` | Saved graphs and compact results tables for the instructor |
 | `docs/packet-traces/` | Client and router packet samples for inspection in Wireshark |
-| `docs/report/` | Six-page report, its source and annotated screenshots |
+| `docs/report/` | Six-page report and annotated screenshots |
 | `results/benchmarks/` | Historical/published datasets and locally generated measurements |
 
-## Presenter walkthrough
+## Manual network walkthrough
 
 <details>
-<summary>Open the team speaking notes, manual rehearsal commands and cleanup steps</summary>
+<summary>Start the services, inspect the network and clean up</summary>
 
-**Evaluation question:** Can a client keep using the same frontend when a backend fails, and what does the network carry while the proxy makes that decision?
-
-| Presenter and contribution | What to show the instructor | GitHub record |
-|---|---|---|
-| **Abbas Ahmed · Network** | Use the [diagram](network/topology.md) to trace the two TCP connections. Show the router transit interface, explain where backend traffic is shaped, and inspect the packet capture. | [Network PR #2](https://github.com/RED-Mushaf-Ali-Mir/Software-Load-Balancer-With-Health-Checks/pull/2) and the [network directory history](https://github.com/RED-Mushaf-Ali-Mir/Software-Load-Balancer-With-Health-Checks/commits/main/network) |
-| **Aazan Noor Khuwaja · Backends and benchmarking** | Open the [Docker backend application](backends/nginx/app.py). Show how each service identifies itself and how `DELAY_MS` affects application requests while health probes stay fast. Explain the HAProxy reference config and the measured comparison below. Explain the backend2 stop and restart. | [Docker backend PR #5](https://github.com/RED-Mushaf-Ali-Mir/Software-Load-Balancer-With-Health-Checks/pull/5) and [HAProxy and benchmark PR #9](https://github.com/RED-Mushaf-Ali-Mir/Software-Load-Balancer-With-Health-Checks/pull/9) |
-| **Mushaf Ali Mir · Python proxy** | Send six client requests and explain how the [proxy](src/proxy.py) selects a backend. While backend2 stops and restarts, show the DOWN/UP log and which backends receive the next requests. | [Proxy PR #1](https://github.com/RED-Mushaf-Ali-Mir/Software-Load-Balancer-With-Health-Checks/pull/1), [health checks PR #4](https://github.com/RED-Mushaf-Ali-Mir/Software-Load-Balancer-With-Health-Checks/pull/4), and [dynamic weighting and keep-alive](https://github.com/RED-Mushaf-Ali-Mir/Software-Load-Balancer-With-Health-Checks/commit/06f7ac9) |
-
-### Present all three implementations together
-
-[Follow the nested command and request flowcharts](docs/presentation-flow.md).
-
-From the repository root on the evaluation laptop, run:
-
-```bash
-sudo ./tools/benchmark/routed.sh normal --check-only
-sudo ./tools/benchmark/routed.sh normal --presentation --visual
-```
-
-Open the printed loopback address to see the stages, actual backend replies, DOWN/UP transitions, and cleanup. Omit `--visual` for terminal output only.
-
-Use Linux with Docker running, PyYAML available to root's Python, curl, and the networking tools in the [network guide](network/README.md). Allow time for Docker to build the image on the first run.
-
-1. **Abbas** traces the path during topology verification. The launcher creates a private copy of the seven-node lab. In this configuration the backend namespaces forward packets to Docker services at 10.10.4.2, .6, and .10 on port 80.
-2. **Aazan** identifies the three Docker services. Their configured application delays are 0, 100 and 500 ms. The launcher checks their health from the LB, then stops and restarts only the second application container during the exercise.
-3. **Mushaf** explains the six replies in each phase. Expect two from each backend initially, three each from backend1 and backend3 after DOWN, and two from each after UP. The launcher checks these counts and prints the proxy's health transitions. Its processes and containers are temporary.
-4. Show the packet example and comparison table below. The capture comes from the lightweight routed exercise; the throughput table comes from separate steady-state measurements. The live exercise measures functional recovery.
-
-### Lightweight manual rehearsal
-
-For a manual rehearsal without Docker, the following steps use Mushaf's development backend directly inside Abbas's backend namespaces. Each terminal exposes one part of the request path.
+For a manual rehearsal without Docker, the following steps use the development backend directly inside the backend namespaces. Each terminal exposes one part of the request path.
 
 
 Run from the repository root on Linux. The proxy needs Python with PyYAML.

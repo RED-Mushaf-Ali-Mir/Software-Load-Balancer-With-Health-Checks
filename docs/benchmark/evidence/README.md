@@ -28,7 +28,7 @@ done
 
 9 of 9 steady-state algorithm/load conditions have three complete pairs. 3 haproxy outage trials, 3 python outage trials.
 
-## What the team can show
+## Interpreting the results
 
 - With 500 round-robin clients, Python averaged 1,616 successful requests/s and HAProxy 2,015. Both recorded zero errors in those three steady-state repetitions. This comparison uses the development backends and the machine described above.
 - In the 50-client backend2 outage trials, Python detected failure in 2.489 s on average and recovery in 0.571 s. HAProxy took 2.370 s and 0.407 s respectively. Across three runs Python recorded 753 failed requests and HAProxy 169. The phase rows count when a request finished; a request can begin before DOWN and finish afterward.

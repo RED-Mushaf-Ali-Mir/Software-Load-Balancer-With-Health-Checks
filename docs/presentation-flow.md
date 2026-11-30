@@ -9,11 +9,11 @@ Read the first chart from top to bottom. The second opens the **six client reque
 ```mermaid
 flowchart TD
   subgraph host["Host · routed.sh"]
-    A["Check profile and root access"] --> B["Build Aazan's Nginx + Python image"]
+    A["Check profile and root access"] --> B["Build the Nginx + Python image"]
     B --> C["Start a private network and mount namespace"]
   end
   subgraph lab["Private lab · routed.sh"]
-    subgraph network["Abbas · network setup"]
+    subgraph network["Network setup"]
       D["setup.sh: create client, lb, r1, r2 and three backend nodes"] --> E["routing.sh: set gateways, routes and router forwarding"]
       E --> F["verify.sh: check addresses, links, routes and pings"]
     end
@@ -27,7 +27,7 @@ flowchart TD
     K --> L{"Presentation flag?"}
     L -->|Yes| M["Run presentation.py from the lab's control namespace"]
     L -->|No| ALT["Separate HAProxy failure benchmark via failure.py"]
-    subgraph services["Aazan's backends and Mushaf's proxy"]
+    subgraph services["Backend services and proxy"]
       N["Start three Docker apps sharing the holders' networks; delays 0 / 100 / 500 ms"] --> O["From lb, wait for OK from each /health endpoint"]
       O --> P["Write temporary config using Docker IPs and port 80"]
       P --> Q["Start proxy.py in lb on 10.10.1.20:8080 with round robin"]
@@ -59,7 +59,7 @@ flowchart TD
   end
   LB --> PICK{"Next healthy backend in round-robin order?"}
   PICK -->|None| ERR["Return HTTP 503 to client"]
-  subgraph upstream["Second TCP connection · routed by Abbas's network"]
+  subgraph upstream["Second TCP connection · routed by the network"]
     R1["r1 receives traffic through br-client"] --> R2["r2 across transit link 10.10.12.0/30"] --> BB["br-backend"]
     BB --> N["Selected backend namespace on 10.10.3.0/24"]
     N --> APP["Docker Nginx on port 80: 10.10.4.2, 10.10.4.6 or 10.10.4.10"]
@@ -73,7 +73,7 @@ flowchart TD
 
 | If the instructor asks | Where to point |
 |---|---|
-| Who chooses the backend? | Mushaf's [round-robin selection and health watcher](../src/proxy.py). The routers deliver packets to the chosen address. |
-| Why can a stopped backend still have an IP? | Aazan's [launcher](../tools/benchmark/routed.sh) gives each app a separate network-holder container. The presentation stops the app while its link and routes stay available. |
+| Who chooses the backend? | The [round-robin selection and health watcher](../src/proxy.py). The routers deliver packets to the chosen address. |
+| Why can a stopped backend still have an IP? | The [launcher](../tools/benchmark/routed.sh) gives each app a separate network-holder container. The presentation stops the app while its link and routes stay available. |
 | Which address is the HTTP service? | Backend nodes are 10.10.3.11, .12 and .13. Their Docker services are **10.10.4.2:80**, **10.10.4.6:80** and **10.10.4.10:80**. [Topology](../network/topology.md) |
 | Where is the evidence checked? | The [presentation driver](../tools/benchmark/presentation.py) checks health responses, reads the proxy's DOWN/UP log and counts the backend names in each batch of six replies. |

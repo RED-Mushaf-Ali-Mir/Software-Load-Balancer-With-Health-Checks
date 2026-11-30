@@ -1,9 +1,9 @@
-# Interfaces (team contract)
+# Interfaces
 
 Project: CS3001 Project 5, Software Load Balancer with Health Checks.
-Everyone builds against this page. If you need to change something here, tell the team first.
 
-## 1. Backends (Aazan: Docker backends)
+
+## 1. Backends
 
 | Item | Value |
 |---|---|
@@ -16,7 +16,7 @@ Everyone builds against this page. If you need to change something here, tell th
 
 A local stand-in is `tools/dev_backend.py` (env vars `BIND_HOST` (default `127.0.0.1`), `PORT`, `NAME`, `DELAY_MS`).
 
-## 2. Load balancer (Mushaf: LB core)
+## 2. Load balancer
 
 Start: `python3 src/proxy.py --algo roundrobin|leastconn|iphash|dynamic [--config config.yaml]`
 
@@ -40,7 +40,7 @@ Behaviour:
 - Health transitions are logged as `[HH:MM:SS.mmm] [health] <host:port> is DOWN|UP`. Use these timestamps to compute failure detection time.
 - The proxy supports client keep-alive and request bodies with Content-Length. Chunked request bodies return 501. In the finalization working copy, a stalled request body returns 408 and an incomplete declared upstream response returns 502.
 
-## 3. HAProxy reference (Aazan)
+## 3. HAProxy reference
 
 Listen on port 8081 alongside the Python proxy on port 8080, with the same backends, equivalent settings so the comparison is fair:
 
@@ -49,28 +49,18 @@ Listen on port 8081 alongside the Python proxy on port 8080, with the same backe
 - `server <name> <ip>:<port> check inter 1s fall 3 rise 1`
 - `timeout check 1s`
 
-(Aazan to verify exact syntax against the HAProxy version used.)
 
-## 4. Topology and addressing (Abbas)
+## 4. Topology and addressing
 
 The client (10.10.1.10) and LB (10.10.1.20) share the client LAN.
 The LB reaches the backend LAN through r1 and r2 over 10.10.12.0/30.
 The manual demo runs HTTP directly on 10.10.3.11:9001, 10.10.3.12:9002 and 10.10.3.13:9003.
 The Docker benchmark extends these nodes with links to containers at 10.10.4.2:80, 10.10.4.6:80 and 10.10.4.10:80.
 
-[Addressing diagram](../network/topology.md) · [Network scripts and capture points](../network/README.md) · [Manual demo](../README.md#presenter-walkthrough)
+[Addressing diagram](../network/topology.md) · [Network scripts and capture points](../network/README.md) · [Manual demo](../README.md#manual-network-walkthrough)
 
-## 5. Experiment plan (shared)
+## 5. Experiment plan
 
 - Concurrency: 50 / 200 / 500 connections, 60 s each, one backend killed at t = 30 s.
 - Metrics: req/s, p50/p95/p99 latency, requests per backend, failure detection time, failed requests during failure, LB CPU.
 - Each metric under 3 network conditions x 3 runs (mean and standard deviation).
-
-## 6. Who does what
-
-| Person | Owns |
-|---|---|
-| Mushaf | LB core (proxy, 3 algorithms, health checks, optional dynamic weights), design/analysis report sections |
-| Abbas | Routed topology (2+ routers, 3+ subnets), tc netem, pcaps, architecture diagram, addressing plan |
-| Aazan | Docker backends, HAProxy config, load tests, plots |
-| Everyone | Report sections, README, AI-use disclosure |
