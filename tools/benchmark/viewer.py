@@ -1,4 +1,5 @@
 """Host-side observer for the presentation launcher. Only loopback can connect."""
+import csv
 import json
 import os
 import signal
@@ -29,6 +30,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/events":
             with lock:
                 body = json.dumps(events).encode()
+            kind = "application/json"
+        elif self.path == "/evidence":
+            tables = {}
+            for name in ("metrics", "routed"):
+                with (EVIDENCE / f"{name}.csv").open(newline="") as stream:
+                    tables[name] = list(csv.DictReader(stream))
+            body = json.dumps(tables).encode()
             kind = "application/json"
         elif self.path in FILES:
             path, kind = FILES[self.path]

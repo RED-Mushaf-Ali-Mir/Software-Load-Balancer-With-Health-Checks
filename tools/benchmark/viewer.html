@@ -20,6 +20,9 @@ output{background:#e4eee8;padding:.45rem .8rem;border-radius:5px}small,p{color:v
 table{border-collapse:collapse;margin:1rem 0;text-align:left}td,th{padding:.25rem .9rem;border-bottom:1px solid var(--line)}
 ol#history{max-height:15rem;overflow:auto;background:white;padding-block:.5rem}img{width:100%;max-width:55rem}summary{cursor:pointer;font-weight:600}
 @media(max-width:560px){.nodes{grid-template-columns:1fr}.path article{flex:1 1 40%}.arrow{display:none}td,th{padding:.25rem .4rem}}
+.stack{display:flex;width:min(23rem,100%);height:1rem;margin:.25rem 0;background:#eee}
+.stack span:nth-child(1){background:#146453}.stack span:nth-child(2){background:#4982ab}.stack span:nth-child(3){background:#ce913e}
+#network-chart meter,#errors-chart meter{display:block;width:100%}
 </style>
 <main><header><h1>Routed load balancer</h1><output id="status" aria-live="polite">Waiting for the launcher</output></header>
 <ol class="stages" id="stages" aria-label="Run stages"></ol>
@@ -55,13 +58,66 @@ Throughput counts successful replies per elapsed batch second. Client p95 includ
 <tr><td>Historical routed HAProxy · separate hosts/series</td><td>All three algorithms · 50, 200, 500 across three profiles</td><td>81</td><td>81 min</td></tr>
 </tbody></table>
 <p>Separate 14-second source-hash diagnostics stopped the backend selected by the client. The 60-second trials above supply the comparison figures and tables.</p>
+<p id="evidence-status" role="status"></p>
+<details open><summary>Which backends served the requests?</summary>
+<p>Python, steady-state loopback. Each bar shows the mean share of successful replies across three runs. Segments run from backend1 to backend3.</p>
+<label>Concurrent clients <select id="load"><option>50</option><option selected>200</option><option>500</option></select></label>
+<table><thead><tr><th>Algorithm</th><th>Successful replies by backend</th></tr></thead><tbody id="distribution"></tbody></table></details>
 <details><summary>Steady-state throughput and p95 · three runs per bar</summary>
 <img src="/throughput.png" alt="Successful requests per second for each algorithm and load">
 <img src="/latency_p95.png" alt="95th percentile latency for each algorithm and load"></details>
 <details><summary>Loopback outage · stop, DOWN, restart and UP</summary>
-<img src="/failure-timeline.png" alt="Backend2 outage timeline for the six round-robin trials"></details>
+<img src="/failure-timeline.png" alt="Backend2 outage timeline for the six round-robin trials">
+<p>Failed requests by completion phase. Percentages pool all requests within each phase across three 50-client runs per implementation. Counts are totals.</p>
+<table><thead><tr><th>Phase</th><th>Python</th><th>HAProxy</th></tr></thead><tbody id="errors-chart"></tbody></table></details>
+<details open><summary>How did network conditions affect throughput?</summary>
+<p>Same host, routed round robin, 50 clients. Mean successful requests/s over three 60-second outage runs per profile.</p>
+<table><thead><tr><th>Implementation</th><th>Normal</th><th>Delay</th><th>Bandwidth</th></tr></thead><tbody id="network-chart"></tbody></table></details>
 </section></main>
 <script>
+function barCell(row,value,max,label){
+ const cell=row.insertCell(),bar=document.createElement('meter');
+ bar.max=max;bar.value=value;bar.setAttribute('aria-hidden','true');
+ cell.append(bar,document.createTextNode(label));
+}
+async function drawEvidence(){
+ const response=await fetch('/evidence');
+ if(!response.ok)throw Error();
+ const {metrics,routed}=await response.json();
+ const load=document.querySelector('#load'), distribution=document.querySelector('#distribution');
+ function drawDistribution(){
+   distribution.replaceChildren();
+   for(const [algo,name] of [['rr','Round robin'],['leastconn','Least connections'],['iphash','IP hash']]){
+     const data=metrics.find(r=>r.test==='steady' && r.method==='python' && r.algo===algo && r.clients===load.value);
+     const row=distribution.insertRow();row.insertCell().textContent=name;
+     const cell=row.insertCell(),stack=document.createElement('div');stack.className='stack';
+     const labels=[];
+     for(const id of [1,2,3]){
+       const share=Number(data['backend'+id+'_pct']), segment=document.createElement('span');
+       segment.style.width=share+'%';stack.append(segment);labels.push('B'+id+' '+share.toFixed(1)+'%');
+     }
+     cell.append(stack,document.createTextNode(labels.join(' · ')));
+   }
+ }
+ load.onchange=drawDistribution;drawDistribution();
+ for(const [phase,name] of [['baseline','Healthy'],['detecting','Detecting'],['down','Down'],['recovering','Recovering'],['restored','Restored']]){
+   const row=document.querySelector('#errors-chart').insertRow();row.insertCell().textContent=name;
+   for(const method of ['python','haproxy']){
+     const data=metrics.find(r=>r.test==='outage' && r.phase===phase && r.method===method && r.algo==='rr' && r.clients==='50');
+     barCell(row,Number(data.error_pct),100,data.error_pct+'% · '+data.failed_total+' failed');
+   }
+ }
+ const controls=routed.filter(r=>r.algorithm==='rr' && r.concurrency==='50');
+ const max=Math.max(...controls.map(r=>Number(r.req_s_mean)));
+ for(const method of ['python','haproxy']){
+   const row=document.querySelector('#network-chart').insertRow();row.insertCell().textContent=method==='python'?'Python':'HAProxy';
+   for(const profile of ['normal','delay','bandwidth']){
+     const rate=Number(controls.find(r=>r.implementation===method && r.network_profile===profile).req_s_mean);
+     barCell(row,rate,max,rate.toFixed(1));
+   }
+ }
+}
+drawEvidence().catch(()=>{document.querySelector('#evidence-status').textContent='Saved charts unavailable. Check the benchmark CSV files in docs/benchmark/evidence.';});
 const counts=[0,0,0], probes=['waiting','waiting','waiting'];
 const stages=['Environment','Topology','Backends','Rotation','Failover','Cleanup'];
 const statusBox=document.querySelector('#status'), historyList=document.querySelector('#history');
