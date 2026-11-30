@@ -39,9 +39,10 @@ ol#history{max-height:15rem;overflow:auto;background:white;padding-block:.5rem}i
 <ol id="steps"></ol>
 <details><summary>Health probes (<span id="probe-count">0</span>)</summary><ol id="probes"></ol></details></section>
 <section><details><summary>Live events</summary><ol id="history"></ol></details></section>
-<section><h2>Saved measurements</h2><p>Private loopback · three 60-second repetitions per condition on revision 06f7ac9.</p>
-<details><summary>Throughput and p95 latency · mean and sample SD</summary><img src="/throughput.png" alt="Successful requests per second by algorithm and concurrency"><img src="/latency_p95.png" alt="Successful request p95 latency"></details>
-<details><summary>Stop, detection, restart and recovery · six round-robin trials</summary><img src="/failure-timeline.png" alt="Measured events in six failure trials"></details></section></main>
+<section><h2>Live measurements</h2><p>Routed Python proxy · round robin · one sequential client · six requests per phase.
+Throughput counts successful replies per elapsed batch second. Client p95 includes starting curl in the namespace. Values update after each successful reply.</p>
+<table><caption>Current run · phase-to-date</caption><thead><tr><th>Phase</th><th>Replies</th><th>Requests/s</th><th>p95 (ms)</th></tr></thead><tbody id="measurements"></tbody></table>
+<p id="timings">Waiting for backend2 stop and restart.</p></section></main>
 <script>
 const counts=[0,0,0], probes=['waiting','waiting','waiting'];
 const stages=['Environment','Topology','Backends','Rotation','Failover','Cleanup'];
@@ -79,7 +80,30 @@ document.querySelector('#replay').onclick=()=>{
    clearInterval(replayTimer);replayTimer=null;
  }},650);
 };
+const measurements=new Map(), transitions=new Map();
 function show(line){
+ if(line.startsWith('Measure ')){
+   const [phase,n,rate,p95]=line.slice(8).split('|');
+   measurements.set(phase,[n,Number(rate),Number(p95)]);
+   const body=document.querySelector('#measurements');body.replaceChildren();
+   for(const [label,values] of measurements){
+     const row=body.insertRow();row.insertCell().textContent=label;row.insertCell().textContent=values[0];
+     for(const index of [1,2]){
+       const cell=row.insertCell(),bar=document.createElement('meter');
+       bar.max=Math.max(1,...Array.from(measurements.values(),v=>v[index]));
+       bar.value=values[index];bar.setAttribute('aria-label',index===1?'Requests per second':'p95 milliseconds');
+       cell.append(bar,document.createTextNode(' '+values[index]));
+     }
+   }
+   return;
+ }
+ if(line.startsWith('Transition ')){
+   const [,state,seconds]=line.split(' ');
+   transitions.set(state,seconds);
+   document.querySelector('#timings').textContent=Array.from(transitions,([key,value])=>
+     (key==='DOWN'?'Stop to observed DOWN':'Restart to observed UP')+' · '+value+' s').join(' | ');
+   return;
+ }
  const trace=line.match(/^Trace (\d+) (.+)$/);
  if(trace){
    const [,id,step]=trace;

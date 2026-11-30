@@ -50,11 +50,14 @@ def follow_backend(stack, lab, index):
 def show_rotation(expected, phase):
     print(f"Batch: {phase}", flush=True)
     replies = []
+    latencies = []
+    batch_start = time.monotonic()
     for _ in range(6):
         rid = next(request_ids)
         headers = ["-H", f"X-SLB-Request: {rid}"] if VISUAL else []
         if VISUAL:
             print(f"Trace {rid} client sent GET /", flush=True)
+        started = time.monotonic()
         result = subprocess.run(
             ["ip", "netns", "exec", "client", "curl", "--noproxy", "*", "-fsS", "--max-time", "4",
              *headers, "http://10.10.1.20:8080/"], text=True, stdout=subprocess.PIPE
@@ -64,6 +67,15 @@ def show_rotation(expected, phase):
             outcome = f"received {body}" if result.returncode == 0 else f"failed (curl {result.returncode})"
             print(f"Trace {rid} client {outcome}", flush=True)
         result.check_returncode()
+        if VISUAL and body in {f"Hello from {name}" for name in NAMES}:
+            now = time.monotonic()
+            latencies.append((now - started) * 1000)
+            ordered = sorted(latencies)
+            position = 0.95 * (len(ordered) - 1)
+            lower = int(position)
+            p95 = ordered[lower] + (position - lower) * (ordered[min(lower + 1, len(ordered) - 1)] - ordered[lower])
+            rate = len(ordered) / (now - batch_start)
+            print(f"Measure {phase}|{len(ordered)}|{rate:.2f}|{p95:.1f}", flush=True)
         print(body, flush=True)
         replies.append(body)
     if Counter(replies) != Counter({f"Hello from {name}": 6 // len(expected) for name in expected}):
@@ -123,11 +135,14 @@ def main(context):
             (lab.start, "UP", NAMES),
         ]:
             print("Stop requested: backend2" if state == "DOWN" else "Restart requested: backend2", flush=True)
+            action_start = time.monotonic()
             action(1)
             if VISUAL and state == "UP":
                 follow_backend(stack, lab, 1)
             marker = f"10.10.4.6:80 is {state}"
             wait_for(marker, lambda: marker in log.read_text())
+            if VISUAL:
+                print(f"Transition {state} {time.monotonic() - action_start:.2f}", flush=True)
             print(next(line for line in log.read_text().splitlines() if marker in line), flush=True)
             phase = "Backend2 down" if state == "DOWN" else "Recovered"
             batches[phase] = show_rotation(expected, phase)

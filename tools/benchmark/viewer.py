@@ -58,7 +58,7 @@ def main(profile):
                 for line in run.stdout:
                     print(line, end="", flush=True)
                     line = line.strip()
-                    if (line.startswith(("Trace ", "Probe ", "[", "Batch:", "Hello from ", "Stop requested:", "Restart requested:",
+                    if (line.startswith(("Measure ", "Transition ", "Trace ", "Probe ", "[", "Batch:", "Hello from ", "Stop requested:", "Restart requested:",
                                          "Healthy:", "Backend2 down:", "Recovered:"))
                             and ("/6]" in line or "[health]" in line or not line.startswith("["))):
                         record(line)

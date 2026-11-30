@@ -32,7 +32,7 @@ sudo ./tools/benchmark/routed.sh normal --check-only
 sudo ./tools/benchmark/routed.sh normal --presentation --visual
 ```
 
-Open the printed loopback URL. The first run builds the backend image and may need internet access to obtain its base image and Nginx. Later stages create an isolated copy of the network. Select a request to follow the client, proxy, Nginx and backend app. Replay its recorded steps, expand health probes or watch the reply counts change. The benchmark figures show saved experiments. Closing the browser leaves the terminal run going. Omit `--visual` for the terminal-only presentation.
+Open the printed loopback URL. The first run builds the backend image and may need internet access to obtain its base image and Nginx. Later stages create an isolated copy of the network. Select a request to follow the client, proxy, Nginx and backend app. Replay its recorded steps, expand health probes or watch the reply counts change. The Live measurements panel updates throughput and p95 after each successful reply and shows elapsed time to observed DOWN and UP. The full Python–HAProxy comparison is in the saved evidence. Closing the browser leaves the terminal run going. Omit `--visual` for the terminal-only presentation.
 
 ### 3. Verify failover and recovery
 
