@@ -58,7 +58,7 @@ The LB reaches the backend LAN through r1 and r2 over 10.10.12.0/30.
 The manual demo runs HTTP directly on 10.10.3.11:9001, 10.10.3.12:9002 and 10.10.3.13:9003.
 The Docker benchmark extends these nodes with links to containers at 10.10.4.2:80, 10.10.4.6:80 and 10.10.4.10:80.
 
-[Addressing diagram](../network/topology.md) · [Network scripts and capture points](../network/README.md) · [Manual demo](manual-demo.md)
+[Addressing diagram](../network/topology.md) · [Network scripts and capture points](../network/README.md) · [Manual demo](../README.md#presenter-walkthrough)
 
 ## 5. Experiment plan (shared)
 
