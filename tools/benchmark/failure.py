@@ -1,7 +1,8 @@
-"""Timed loopback HAProxy failure experiment. Run with --help for options."""
+"""Timed load-balancer failure experiment. Run with --help for options."""
 import argparse
 import asyncio
 import csv
+import hashlib
 import json
 import os
 import platform
@@ -45,6 +46,7 @@ class Lab:
             if self.mode == "docker":
                 name = self.prefix + "-" + NAMES[i]
                 subprocess.run(["docker", "create", "--name", name, *self.network_args(i),
+                                *(["-e", "SLB_VISUAL=1"] if os.getenv("SLB_VISUAL") == "1" else []),
                                 "-e", f"BACKEND_NAME={NAMES[i]}", "-e", f"DELAY_MS={delay}",
                                 os.environ["SLB_IMAGE"] if self.anchors else self.prefix], check=True)
                 self.stack.callback(subprocess.run, ["docker", "rm", "-f", name], check=False)
@@ -54,7 +56,8 @@ class Lab:
 
     def network_args(self, i):
         if self.anchors:
-            return ["--network", "container:" + self.anchors[i]]
+            return ["--label", "slb.run=" + os.environ["SLB_IMAGE"],
+                    "--network", "container:" + self.anchors[i]]
         return ["-p", f"{HOST}:{PORTS[i]}:80"]
 
     def start(self, i):
@@ -75,6 +78,15 @@ class Lab:
 
 
 def snapshot(path):
+    if path.is_file():
+        # The Python proxy's quiet log contains only startup and state transitions.
+        health = dict.fromkeys(NAMES, "UP")
+        addresses = {f"{host}:{port}": name for (host, port), name in zip(UPSTREAMS, NAMES)}
+        for line in path.read_text().splitlines():
+            fields = line.split()
+            if len(fields) >= 5 and fields[1] == "[health]" and fields[2] in addresses:
+                health[addresses[fields[2]]] = fields[4]
+        return health, None
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(1)
         sock.connect(str(path))
@@ -121,7 +133,7 @@ async def ready(port, stats):
                 if response[:2] != (200, "Hello from " + name):
                     raise RuntimeError(f"Unexpected backend identity on {p}: {response[:2]}")
             else:
-                status, body, closes = await asyncio.wait_for(get(port, keepalive=True), 3)
+                status, body, closes = await asyncio.wait_for(get(port, keepalive=not stats.is_file()), 3)
                 health, _ = snapshot(stats)
                 if status == 200 and closes and all(health.get(n) == "UP" for n in NAMES):
                     return classify(status, body)
@@ -238,7 +250,7 @@ async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at,
         if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
             raise result
     if not (0 < events.get("stop_s", 0) < events.get("down_s", 0) < events.get("restart_s", 0) < events.get("up_s", 0) < wall):
-        raise RuntimeError(f"Incomplete HAProxy health transitions: {events}")
+        raise RuntimeError(f"Incomplete proxy health transitions: {events}")
     cpu = (end_cpu - baseline_cpu) * 100 / wall
     windows = [("all", 0, wall), ("baseline", 0, events["stop_s"]),
                ("detecting", events["stop_s"], events["down_s"]),
@@ -263,7 +275,7 @@ async def measure(lab, port, stats, pid, concurrency, victim, duration, stop_at,
         for p in (50, 95, 99):
             row[f"p{p}_ms"] = percentile(latencies, p)
         rows.append({**row, "errors": dict(errors)})
-    accepted = [s for t, _, s in observations if t >= 1]
+    accepted = [s for t, _, s in observations if t >= 1 and s is not None]
     down_starts = Counter(result for end, _, result, begin in samples
                           if begin >= events["down_s"] and end < events["restart_s"] and result in NAMES)
     if not down_starts:
@@ -307,8 +319,10 @@ def trace_errors(lines, data):
 
 async def run(args):
     global FRONTEND, UPSTREAMS
-    if args.repeats < 1 or len(set(args.concurrency)) != len(args.concurrency):
+    if args.first_repeat < 1 or args.repeats < 1 or len(set(args.concurrency)) != len(args.concurrency):
         raise ValueError("Positive repeats and unique concurrencies required")
+    if args.trace_errors and args.implementation != "haproxy":
+        raise ValueError("--trace-errors requires HAProxy")
     anchors = None
     if args.routed:
         if args.backend != "docker":
@@ -320,39 +334,58 @@ async def run(args):
     if args.backend == "docker":
         subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, check=True)
     fd_limit = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
-    if fd_limit < max(args.concurrency) + 32:
-        raise RuntimeError(f"File descriptor limit {fd_limit} too low for requested concurrency")
+    # Python keeps a client and upstream socket per in-flight request, plus health probes.
+    required = max(args.concurrency) * (2 if args.implementation == "python" else 1) + 64
+    if fd_limit < required:
+        raise RuntimeError(f"Job soft descriptor limit {fd_limit}; need at least {required}. See the routed benchmark command in README.md.")
     for port in (() if anchors else (*PORTS, args.port)):
         if not port_available(port):
             raise RuntimeError(f"Port {port} is occupied")
-    out = ROOT / "results/benchmarks/failure" / (args.backend + "-" + uuid.uuid4().hex[:8])
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    out = args.output / (args.backend + "-" + uuid.uuid4().hex[:8])
     out.mkdir(parents=True)
     with ExitStack() as stack:
         lab = Lab(stack, args.backend, anchors)
         lab.create()
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        stats = tmp / "stats"
-        cfg = (ROOT / "backends/haproxy" / ALGORITHMS[args.algo][1]).read_text()
-        cfg = cfg.replace("global\n", f"global\n    stats socket {stats}\n")
-        for i,(host,p) in enumerate(UPSTREAMS):
-            cfg = cfg.replace(f"127.0.0.1:{9001+i} check", f"{host}:{p} check")
-        cfg = cfg.replace('bind "127.0.0.1:', f'bind "{FRONTEND}:')
-        logs = None
-        if args.trace_errors:
-            cfg = cfg.replace("global\n", "global\n    log stdout format raw local0\n")
-            cfg = cfg.replace("    mode http", "    mode http\n    log global\n    option dontlog-normal"
-                              "\n    log-format SLBERR\\ %Ts\\ %ms\\ %Tt\\ %ST\\ %s\\ %ts\\ %rc")
-            logs = stack.enter_context((tmp / "errors.log").open("wb"))
-        config = tmp / "haproxy.cfg"
-        config.write_text(cfg)
-        proc = subprocess.Popen([*(["ip", "netns", "exec", "lb"] if anchors else []), "haproxy", "-db", "-f", config], stdout=logs, env=dict(os.environ, SLB_PORT=str(args.port)))
+        if args.implementation == "python":
+            import yaml
+            proxy_config = yaml.safe_load((ROOT / "config.yaml").read_text())
+            proxy_config["listen"] = dict(host=FRONTEND, port=args.port)
+            proxy_config["backends"] = [dict(host=h, port=p) for h, p in UPSTREAMS]
+            config = tmp / "proxy.yaml"
+            config.write_text(yaml.safe_dump(proxy_config))
+            stats = tmp / "health.log"
+            logs = stack.enter_context(stats.open("w"))
+            command = [sys.executable, "-u", "src/proxy.py", "--config", str(config),
+                       "--algo", ALGORITHMS[args.algo][0], "--quiet"]
+        else:
+            stats = tmp / "stats"
+            cfg = (ROOT / "backends/haproxy" / ALGORITHMS[args.algo][1]).read_text()
+            cfg = cfg.replace("global\n", f"global\n    stats socket {stats}\n")
+            for i,(host,p) in enumerate(UPSTREAMS):
+                cfg = cfg.replace(f"127.0.0.1:{9001+i} check", f"{host}:{p} check")
+            cfg = cfg.replace('bind "127.0.0.1:', f'bind "{FRONTEND}:')
+            logs = None
+            if args.trace_errors:
+                cfg = cfg.replace("global\n", "global\n    log stdout format raw local0\n")
+                cfg = cfg.replace("    mode http", "    mode http\n    log global\n    option dontlog-normal"
+                                  "\n    log-format SLBERR\\ %Ts\\ %ms\\ %Tt\\ %ST\\ %s\\ %ts\\ %rc")
+                logs = stack.enter_context((tmp / "errors.log").open("wb"))
+            config = tmp / "haproxy.cfg"
+            config.write_text(cfg)
+            command = ["haproxy", "-db", "-f", str(config)]
+        if anchors:
+            command = ["ip", "netns", "exec", "lb", *command]
+        proc = subprocess.Popen(command, stdout=logs, cwd=ROOT,
+                                env=dict(os.environ, SLB_PORT=str(args.port)))
         stack.callback(proc.wait)
         stack.callback(proc.terminate)
         duration, stop_at, restart_at = (14, 3, 9) if args.smoke else (60, 30, 45)
-        for repeat in range(1, args.repeats + 1):
+        for repeat in range(args.first_repeat, args.first_repeat + args.repeats):
             for c in args.concurrency:
                 probes = [await ready(args.port, stats)]
-                if args.victim == "selected":
+                if args.algo == "iphash":
                     for _ in range(2):
                         status, body, _ = await asyncio.wait_for(get(args.port), 4)
                         probes.append(classify(status, body))
@@ -363,39 +396,47 @@ async def run(args):
                     data = await measure(lab, args.port, stats, proc.pid, c, victim, duration, stop_at, restart_at)
                 finally:
                     await ready(args.port, stats)
-                if logs:
+                if args.trace_errors:
                     with (tmp / "errors.log").open("rb") as stream:
                         stream.seek(log_offset)
                         data["haproxy_error_trace"] = trace_errors((line.decode() for line in stream), data)
                 if args.victim == "selected" and not data["restored_window_routes"].get(victim):
                     raise RuntimeError("Selected backend did not resume serving this source")
-                data.update(backend=args.backend, algorithm=args.algo, target_duration_s=duration,
-                            implementation="haproxy", network_profile=context["profile"] if anchors else "loopback",
+                data.update(proxy_sha256=hashlib.sha256((ROOT / "src/proxy.py").read_bytes()).hexdigest(),
+                            git_revision=revision, client_connection="close", backend_delays_ms=[0, 100, 500],
+                            backend=args.backend, algorithm=args.algo, target_duration_s=duration,
+                            implementation=args.implementation, network_profile=context["profile"] if anchors else "loopback",
                             repetition=repeat, run_id=f"{out.name}-c{c}-r{repeat}", victim=victim,
                             victim_policy=args.victim, preflight_routes=probes, timestamp=started,
-                            kernel=platform.release(), fd_limit=fd_limit, cpu_count=os.cpu_count(),
+                            host=platform.node(), kernel=platform.release(), fd_limit=fd_limit, cpu_count=os.cpu_count(),
                             postflight_all_up=True)
                 path = out / f"c{c}-r{repeat}.json"
-                path.write_text(json.dumps(data, indent=2)+"\n")
+                if data["min_sampled_in_flight"] != c:
+                    raise RuntimeError(f"Offered concurrency fell below {c}")
                 with path.with_suffix(".csv").open("w", newline="") as f:
                     writer = csv.DictWriter(f, fieldnames=["run_id","victim",*data["phases"][0]], lineterminator="\n")
                     writer.writeheader()
                     for row in data["phases"]:
                         writer.writerow({**row, "run_id":data["run_id"], "victim":victim, "errors": json.dumps(row["errors"])})
+                # Publish JSON last. A completed JSON always has its phase CSV.
+                pending = path.with_suffix(".json.tmp")
+                pending.write_text(json.dumps(data, indent=2)+"\n")
+                pending.replace(path)
                 render(out)
                 print(f"Saved {path}", flush=True)
-                if data["min_sampled_in_flight"] != c:
-                    raise RuntimeError(f"Offered concurrency fell below {c}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--implementation", choices=("haproxy", "python"), default="haproxy")
+    parser.add_argument("--output", type=Path, default=ROOT / "results/benchmarks/failure")
     parser.add_argument("--backend", choices=("docker", "local"), default="docker")
     parser.add_argument("--concurrency", type=int, choices=(50, 200, 500), nargs="+", default=[50, 200, 500])
     parser.add_argument("--algo", choices=ALGORITHMS, default="rr")
     parser.add_argument("--port", choices=(8080, 8081), type=int, default=8081)
     parser.add_argument("--victim", choices=(*NAMES, "selected"), default="backend2",
                         help="Use selected for the backend serving this source IP with iphash")
+    parser.add_argument("--first-repeat", type=int, default=1, help="First repetition number when resuming a matrix")
     parser.add_argument("--repeats", type=int, default=1, help="Independent stop/restore cycles per concurrency")
     parser.add_argument("--smoke", action="store_true", help="14 seconds, stop at 3 and restart at 9")
     parser.add_argument("--trace-errors", action="store_true", help="Summarize HAProxy-side server, retries and termination state for 5xx responses")

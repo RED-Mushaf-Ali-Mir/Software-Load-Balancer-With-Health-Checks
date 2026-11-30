@@ -1,0 +1,69 @@
+\documentclass[11pt]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{graphicx,booktabs,hyperref,xcolor}
+\definecolor{teal}{HTML}{15574F}
+\hypersetup{colorlinks=true,urlcolor=teal,linkcolor=teal}
+\setlength{\parindent}{0pt}\setlength{\parskip}{7pt}
+\newcommand{\chapterpage}[2]{\clearpage\section*{#1}\textit{#2}\par}
+\begin{document}
+{\large CS3001 Computer Networks}\par
+{\Huge Software load balancing with active health checks}\par
+Abbas Ahmed, Aazan Noor Khuwaja and Mushaf Ali Mir
+\section*{What happens when a backend fails?}
+A client uses one frontend address while three services can answer its request. A Python reverse proxy selects a healthy service for each request. The design separates the application that fails from the network that carries requests to it. During the routed Docker exercise, stopping the second application left its routes intact. After three failed probes the proxy removed that service. The other two continued to reply. Restarting the application returned it to rotation after a successful probe.
+\begin{center}\begin{tabular}{lrrr}\toprule
+Six client requests per phase & Backend 1 & Backend 2 & Backend 3\\\midrule
+All healthy & 2 & 2 & 2\\
+Backend 2 marked down & 3 & 0 & 3\\
+Backend 2 restored & 2 & 2 & 2\\\bottomrule\end{tabular}\end{center}
+These counts come from the team's Docker-backed presentation run. The client waits for the health transition before each new batch. Requests during the detection window require a different experiment with continuous traffic (page 5).
+\section*{Who built the system}
+Abbas implemented the routed network, addressing, verification, traffic shaping and capture tooling. Aazan implemented Docker backends, the HAProxy reference and benchmarking. Mushaf implemented the asyncio proxy, backend selection, health checks and the lightweight development backend. The evaluation combines these contributions on one Linux host.
+
+\chapterpage{The path of a request}{Two TCP connections and one backend decision.}
+The client (10.10.1.10) connects directly to the load balancer (10.10.1.20:8080) across the client LAN. The proxy reads the HTTP request and opens a separate upstream connection. Router 1 sends the packet across the 10.10.12.0/30 transit link to router 2. Router 2 reaches the backend LAN, 10.10.3.0/24.
+\begin{center}\begin{tabular}{lll}\toprule
+Service & Backend node address & Docker application endpoint\\\midrule
+Backend 1 & 10.10.3.11 & 10.10.4.2:80\\
+Backend 2 & 10.10.3.12 & 10.10.4.6:80\\
+Backend 3 & 10.10.3.13 & 10.10.4.10:80\\\bottomrule\end{tabular}\end{center}
+Each backend node forwards to a small /30 network shared by the Docker application and a network-holder container. The holder retains the link while the application stops. The final design places the load balancer on the client LAN; the proposal originally placed it on the server LAN. In the implemented topology the upstream connection crosses both routers.
+\section*{Selection and health}
+Round robin advances through healthy services. Least connections selects the service with the fewest active requests and breaks ties using total requests served. IP hash uses the source address to choose a starting backend and searches for a healthy service. With a single source IP this can concentrate all traffic on one backend. Dynamic weighting is an additional implementation feature; the comparison evaluates the original three algorithms.
+\par The health watcher probes each backend's /health endpoint approximately once per second. Three failures mark it down and one success marks it up. The application delay applies to normal requests. Backend network impairment applies to outgoing packets, including health replies.
+
+\chapterpage{Packet evidence}{Wireshark HTTP request views from two short captures in the lightweight routed configuration.}
+\includegraphics[width=\linewidth]{client-http.png}
+
+\textbf{Client side.} Read the Source and Destination columns. The request originates at 10.10.1.10 and reaches 10.10.1.20. The frontend listens on port 8080. This exchange stays on the client LAN.
+\bigskip
+
+\includegraphics[width=\linewidth]{routed-http.png}
+
+\textbf{Router transit side.} Frames 4 and 14 carry GET / from 10.10.1.20 to 10.10.3.11. Frames 24 and 34 carry GET /health. The source is now the proxy and the receiver is a backend. The interface for this capture is r1/eth1. These two views are examples from separate runs.
+\par The lightweight setup binds the development service directly at 10.10.3.11:9001. The Docker exercise extends the route one link farther to port 80 in the container. To reproduce the inspection, open the accompanying pcapng files in Wireshark, decode ports 8080 or 9001 as HTTP, and filter on \texttt{http.request}. Remove the filter and follow a TCP stream to inspect the handshake and response.
+
+\chapterpage{Steady-state performance}{54 runs on private loopback; measured proxy revision 06f7ac9.}
+Three algorithms, three client loads (50, 200 and 500), two implementations and three repetitions give 54 measurements. Each targets 60 seconds. Backends introduce 0, 100 and 500 ms delays. Each worker opens a fresh connection per request. Python-first and HAProxy-first order alternates across the three pairs. The load generator and services share one machine.
+\begin{center}\includegraphics[width=.85\linewidth]{../benchmark/evidence/throughput.png}\\
+\includegraphics[width=.85\linewidth]{../benchmark/evidence/latency_p95.png}\end{center}
+At 500 round-robin clients, Python averaged 1,616 successful requests/s and HAProxy 2,015. Mean per-run p95 latencies were 618 and 572 ms respectively. Both recorded zero failures in those repetitions. Bars average three runs and error bars show one sample standard deviation. These results describe the measured build and loopback workload.
+
+\chapterpage{Failure under continuous load}{Six 60-second round-robin trials on private loopback, with 50 clients.}
+\includegraphics[width=\linewidth]{../benchmark/evidence/failure-timeline.png}
+\par Backend2 was stopped at 30 seconds and restarted at 45 seconds. Detection is the interval from stop command to observed DOWN. Recovery is the interval from restart command to observed UP. Health was sampled about every 100 ms, so observations include polling delay.
+\begin{center}\begin{tabular}{lrr}\toprule
+ & Python & HAProxy\\\midrule
+Mean detection time (s) & 2.489 & 2.370\\
+Mean recovery time (s) & 0.571 & 0.407\\
+Failures across three runs & 753 & 169\\
+Mean LB CPU (percent of one core) & 28.5 & 12.4\\\bottomrule\end{tabular}\end{center}
+All 753 Python failures completed in the detection interval. Of HAProxy's failures, 26 completed in that interval and 143 completed after observed DOWN. A request can start before DOWN and finish afterward. In every trial, requests that both started and succeeded during the wholly-down interval reached surviving services. Error counts alone cannot identify which backend was selected for a failed request.
+
+\chapterpage{Coverage, reproduction and disclosure}{What the team can reproduce and which questions remain open.}
+\textbf{Routed evidence.} The archived HAProxy matrix covers three profiles (normal, delay and bandwidth), three algorithms, three loads and three repetitions: 81 validated 60-second runs. Delay or bandwidth shaping targets backend1 egress. The corrected Python proxy completed all 81 matched configurations on the evaluation laptop. Nine additional HAProxy controls used the same host at 50 round-robin clients. At normal network settings, mean successful requests/s across the failure window were 231.6 (Python) and 222.0 (HAProxy). The evaluation job used a soft descriptor limit of 65,536; a preliminary low-limit series was excluded after descriptor exhaustion. See docs/benchmark/evidence/routed.csv for the three-profile controls.
+\par\textbf{Version boundary.} Steady-state and timed outage numbers refer to the proxy at 06f7ac9. The finalization checkout adds response-length and incomplete-body handling. The figures retain their measured revision. Functional regression checks cover the changed behavior; a fresh 50-client loopback round-robin control measured 246.23 successful requests/s for Python and 246.96 for HAProxy (three 60-second repetitions each, zero failures). Other loads retain their original revision label.
+\par\textbf{Reproduction.} Follow the README to check prerequisites and run the Docker presentation. Observe six replies in each phase. Compare saved measurements using docs/benchmark/evidence/metrics.csv, which gives the workload, algorithm, client count, repetitions, throughput, latency, error rates and backend distribution. See docs/benchmark/methodology.md for the timing definitions and routed experiment invocation.
+\par\textbf{Limitations.} One client IP demonstrates affinity. Measurements on one laptop include competition for CPU and network resources within that host. Tests exercise small HTTP messages. The proxy buffers complete upstream responses and the upstream relies on closing the connection. Large streaming responses and general production proxy workloads are outside the evaluated scope.
+\par\textbf{AI assistance.} The team used Codex for implementation assistance, debugging, test orchestration, visualization and drafting documentation. The authors should independently verify measurements, explain the implementation and review this report before submission. Course approval of the three-member arrangement remains a team confirmation.
+\end{document}

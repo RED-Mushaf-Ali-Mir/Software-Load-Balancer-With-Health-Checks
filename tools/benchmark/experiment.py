@@ -148,6 +148,7 @@ def main():
     parser.add_argument("--concurrency", type=int, default=10)
     parser.add_argument("--duration", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--output", type=Path, default=BASE, help="Directory for per-trial logs and results")
     args = parser.parse_args()
 
     if min(args.concurrency, args.duration, args.repeats) < 1:
@@ -158,9 +159,10 @@ def main():
         datetime.now().strftime("%Y%m%d_%H%M%S")
         + "_" + uuid.uuid4().hex[:6]
     )
-    folder = BASE / experiment_id
+    folder = args.output / experiment_id
     folder.mkdir(parents=True)
 
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     configurations = [
         (
             "python",
@@ -213,6 +215,8 @@ def main():
                     metrics = benchmark(port, args.concurrency, args.duration)
                     row = {
                         "experiment_id": experiment_id,
+                        "git_revision": revision,
+                        "client_connection": "close",
                         "algorithm": args.algo,
                         "implementation": implementation,
                         "repeat": repeat,
@@ -266,7 +270,7 @@ def main():
             f" | failures: {sum(r['failed'] for r in selected)}"
         )
 
-    print(f"\nResults: {folder.relative_to(ROOT)}")
+    print(f"\nResults: {folder}")
 
 if __name__ == "__main__":
     main()

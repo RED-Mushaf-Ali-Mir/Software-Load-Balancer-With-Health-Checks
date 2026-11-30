@@ -1,0 +1,6 @@
+listen: {host: 10.10.1.20, port: 8080}
+backends:
+  - {host: 10.10.3.11, port: 9001}
+  - {host: 10.10.3.12, port: 9002}
+  - {host: 10.10.3.13, port: 9003}
+health: {interval_s: 1, fail_threshold: 3, timeout_s: 1}

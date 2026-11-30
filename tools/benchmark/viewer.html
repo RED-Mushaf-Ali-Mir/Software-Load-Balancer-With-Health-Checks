@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routed load balancer · CS3001</title>
+<style>
+:root{color-scheme:light;--ink:#183b43;--muted:#46616a;--line:#c3cfca;--green:#146453;--paper:#f7f8f3}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.55 system-ui,sans-serif}
+main{max-width:72rem;margin:auto;padding:clamp(1rem,4vw,3rem)}header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+h1{font-size:clamp(2rem,5vw,3.9rem);line-height:1.05;letter-spacing:-.04em;margin:.35em 0}
+h2{font-size:1.35rem;margin:.2em 0 .65em}section{border-top:1px solid var(--line);padding:1.2rem 0}
+output{background:#e4eee8;padding:.45rem .8rem;border-radius:5px}small,p{color:var(--muted)}small{display:block}
+.stages,.path{display:flex;gap:.45rem;align-items:stretch;flex-wrap:wrap}.stages{margin:.7rem 0 1.4rem;list-style:none;padding:0}
+.stages li{background:#e8ece7;padding:.35rem .65rem;border-bottom:3px solid #a6b6b1}.stages li[data-state=passed]{border-color:var(--green)}
+.stages li[data-state=active]{border-color:#bc7417}.stages li[data-state=failed]{border-color:#a33136}
+.path article,.node{background:white;border:1px solid var(--line);border-radius:.4rem;padding:.7rem 1rem}
+.path article{flex:1;min-width:8rem}.arrow{align-self:center}.path b,.node b{display:block}
+.nodes{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem}.node.active{outline:2px solid var(--green);background:#edf5ef}
+.node.down{border:2px dashed #a33136}.count{font-size:2rem;font-weight:650}.node small{font-size:.82rem}
+table{border-collapse:collapse;margin:1rem 0;text-align:left}td,th{padding:.25rem .9rem;border-bottom:1px solid var(--line)}
+ol#history{max-height:15rem;overflow:auto;background:white;padding-block:.5rem}img{width:100%;max-width:55rem}summary{cursor:pointer;font-weight:600}
+@media(max-width:560px){.nodes{grid-template-columns:1fr}.path article{flex:1 1 40%}.arrow{display:none}td,th{padding:.25rem .4rem}}
+</style>
+<main><header><h1>Routed load balancer</h1><output id="status" aria-live="polite">Waiting for the launcher</output></header>
+<ol class="stages" id="stages" aria-label="Run stages"></ol>
+<section><h2>Configured request path</h2>
+<div class="path">
+<article><b>Client</b><small>10.10.1.10</small></article><span class="arrow">→</span>
+<article><b>Python proxy</b><small>10.10.1.20:8080</small></article><span class="arrow">→</span>
+<article><b>Router 1 → Router 2</b><small>10.10.12.0/30 transit</small></article><span class="arrow">→</span>
+<article><b>Docker services</b><small>Nginx :80 → Python app :8000</small></article></div>
+<p>Abbas built the network. Mushaf’s proxy opens the upstream connection. Aazan’s backend identifies itself in the reply.</p></section>
+<section><h2 id="phase">Client replies</h2><div id="nodes" class="nodes"></div>
+<small>The highlight follows the service named in the latest successful reply. Each batch starts at zero.</small>
+<table hidden id="batches"><caption>Completed batches</caption><thead><tr><th>Phase</th><th>B1</th><th>B2</th><th>B3</th></tr></thead><tbody></tbody></table></section>
+<section><h2>Follow a request</h2>
+<label>Application request <select id="request"><option value="">Follow latest</option></select></label>
+<button id="replay" type="button">Replay steps</button>
+<ol id="steps"></ol>
+<details><summary>Health probes (<span id="probe-count">0</span>)</summary><ol id="probes"></ol></details></section>
+<section><details><summary>Live events</summary><ol id="history"></ol></details></section>
+<section><h2>Saved measurements</h2><p>Private loopback · three 60-second repetitions per condition on revision 06f7ac9.</p>
+<details><summary>Throughput and p95 latency · mean and sample SD</summary><img src="/throughput.png" alt="Successful requests per second by algorithm and concurrency"><img src="/latency_p95.png" alt="Successful request p95 latency"></details>
+<details><summary>Stop, detection, restart and recovery · six round-robin trials</summary><img src="/failure-timeline.png" alt="Measured events in six failure trials"></details></section></main>
+<script>
+const counts=[0,0,0], probes=['waiting','waiting','waiting'];
+const stages=['Environment','Topology','Backends','Rotation','Failover','Cleanup'];
+const statusBox=document.querySelector('#status'), historyList=document.querySelector('#history');
+let seen=0, last=-1, stage=0;
+for(const name of stages){const el=document.createElement('li');el.textContent=name;document.querySelector('#stages').append(el);}
+function draw(){
+ const nodes=counts.map((count,i)=>{
+   const card=document.createElement('article');card.className='node'+(i===last?' active':'')+(probes[i]==='DOWN'?' down':'');
+   const title=document.createElement('b'),value=document.createElement('span'),state=document.createElement('small');
+   title.textContent='Backend '+(i+1);value.className='count';value.textContent=count;
+   state.textContent='10.10.4.'+[2,6,10][i]+':80 · health '+probes[i];
+   const bar=document.createElement('progress');bar.max=6;bar.value=count;
+   bar.setAttribute('aria-label','Backend '+(i+1)+' replies out of six');
+   card.append(title,value,bar,document.createTextNode(' replies'),state);return card;
+ });
+ document.querySelector('#nodes').replaceChildren(...nodes);
+}
+const requests=new Map(), picker=document.querySelector('#request');
+let replayTimer;
+function selected(){return picker.value || Array.from(requests.keys()).at(-1);}
+function steps(limit){
+ const list=document.querySelector('#steps');list.replaceChildren();
+ for(const step of (requests.get(selected()) || []).slice(0,limit)){
+   const row=document.createElement('li');row.textContent=step;list.append(row);
+ }
+}
+picker.onchange=()=>{clearInterval(replayTimer); replayTimer=null; steps();};
+document.querySelector('#replay').onclick=()=>{
+ clearInterval(replayTimer);
+ if(!selected())return;
+ picker.value=selected();
+ let n=1;steps(n);
+ replayTimer=setInterval(()=>{steps(++n);if(n>=requests.get(selected()).length){
+   clearInterval(replayTimer);replayTimer=null;
+ }},650);
+};
+function show(line){
+ const trace=line.match(/^Trace (\d+) (.+)$/);
+ if(trace){
+   const [,id,step]=trace;
+   if(!requests.has(id)){requests.set(id,[]);picker.add(new Option('Request '+id,id));}
+   const list=requests.get(id);
+   if(!list.includes(step))list.push(step);
+   if(!replayTimer)steps();
+   return;
+ }
+ if(line.startsWith('Probe ') || line.includes('[health]')){
+   const list=document.querySelector('#probes'),item=document.createElement('li');
+   item.textContent=line;list.append(item);
+   if(line.startsWith('Probe ')){
+     const count=document.querySelector('#probe-count');count.textContent=Number(count.textContent)+1;return;
+   }
+ }
+ const step=line.match(/^\[(\d)\/6\]/);
+ if(step){stage=Number(step[1])-1;const item=document.querySelector('#stages').children[stage];
+   item.dataset.state=line.includes('FAIL')?'failed':line.endsWith('PASS')?'passed':'active';
+   item.textContent=stages[stage]+' · '+item.dataset.state;statusBox.textContent=line;}
+ if(line.startsWith('Batch:')){counts.fill(0);last=-1;document.querySelector('#phase').textContent=line.slice(7)+' · client replies';}
+ const reply=line.match(/^Hello from backend([123])$/);if(reply){last=Number(reply[1])-1;counts[last]++;}
+ if(line.startsWith('[3/6] Three Docker health'))probes.fill('UP');
+ if(line.includes('[health]'))probes[1]=line.includes('is DOWN')?'DOWN':'UP';
+ const batch=line.match(/^(Healthy|Backend2 down|Recovered): (\d+) \/ (\d+) \/ (\d+)$/);
+ if(batch){const table=document.querySelector('#batches');table.hidden=false;const row=table.tBodies[0].insertRow();
+   for(const value of batch.slice(1))row.insertCell().textContent=value;}
+ if(line.startsWith('RESULT:'))statusBox.textContent=line;
+ const entry=document.createElement('li');entry.textContent=line;historyList.append(entry);historyList.scrollTop=historyList.scrollHeight;draw();
+}
+async function poll(){
+ try{const res=await fetch('/events');if(!res.ok)throw Error();
+   const lines=await res.json();for(const line of lines.slice(seen))show(line);seen=lines.length;
+ }catch{statusBox.textContent='Viewer disconnected · check the terminal';}
+ finally{setTimeout(poll,350);}
+}
+draw();poll();
+</script></html>

@@ -10,6 +10,10 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
+        rid = self.headers.get("X-SLB-Request", "")
+        trace = os.getenv("SLB_VISUAL") == "1" and rid.isascii() and rid.isdigit() and len(rid) <= 3
+        if trace:
+            print(f"Trace {rid} {NAME} app received {self.path}", flush=True)
         if self.path == "/health":
             body = b"OK\n"
         elif self.path == "/":
@@ -25,6 +29,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
+        if trace:
+            print(f"Trace {rid} {NAME} app wrote HTTP 200", flush=True)
         self.close_connection = True
 
 

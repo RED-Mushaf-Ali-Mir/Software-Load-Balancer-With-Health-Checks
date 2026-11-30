@@ -1,6 +1,7 @@
 import asyncio
 import os
 
+BIND_HOST = os.environ.get("BIND_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", 9001))
 NAME = os.environ.get("NAME", f"backend{PORT}")
 DELAY_MS = int(os.environ.get("DELAY_MS", 0))
@@ -32,8 +33,8 @@ async def handle(reader, writer):
         await writer.wait_closed()
 
 async def main():
-    server = await asyncio.start_server(handle, "127.0.0.1", PORT)
-    print(f"{NAME} listening on {PORT}, delay {DELAY_MS} ms")
+    server = await asyncio.start_server(handle, BIND_HOST, PORT)
+    print(f"{NAME} listening on {BIND_HOST}:{PORT}, delay {DELAY_MS} ms")
     async with server:
         await server.serve_forever()
 

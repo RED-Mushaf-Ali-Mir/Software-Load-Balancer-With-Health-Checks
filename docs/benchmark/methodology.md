@@ -10,6 +10,21 @@ Each routed trial uses the team's client, lb, r1, r2 and three backend namespace
 
 Each repetition has its own stop, restart and complete health verification. Services stay warm across repetitions; repeat estimates describe variability on the same machine. statistics.csv groups by implementation, algorithm, actual victim, victim policy, backend mode, profile, target duration, concurrency and phase. SD uses n−1 and stays blank for a single observation. Latency summaries average per-run percentiles. Historical loopback results and Python-vs-HAProxy steady-state comparisons remain separate.
 
-Failure and recovery measurements can be run locally using the benchmark scripts. The existing routed measurements cover HAProxy; packet captures and matched Python failure trials require separate team experiments.
+Use the benchmark scripts to reproduce failure and recovery locally. The [evidence inventory](inventory.md) lists each dataset, its network setup and the measurements available for comparison.
 
 For the targeted 500-client loopback diagnosis, `--trace-errors` enables HAProxy error-only logging. It summarizes status, selected server, retries and termination state, alongside phases at connection acceptance and estimated completion. HAProxy logs use millisecond wall-clock timestamps; client phase boundaries use monotonic time. Boundary counts can differ by one sampling or logging interval. In HAProxy terminology SC indicates a server-side connection refusal or abort during setup; SH indicates the server connection ended before complete response headers. Inspect the trace and all three observed health states before attributing an error to the killed container.
+
+
+## Repeating the Python outage measurement
+
+Use the same routed launcher as the HAProxy trial and select the implementation explicitly. This example runs three 60-second repetitions at each load. Raw files go to an external directory. Use an absolute output path writable by the launcher.
+
+```bash
+sudo bash -c 'ulimit -Sn 65536 && exec tools/benchmark/routed.sh normal --implementation python --algo rr --concurrency 50 200 500 --repeats 3 --output /var/tmp/slb-outages'
+```
+
+Repeat with `delay` and `bandwidth`, then with `leastconn` and `iphash`. Use the same victim policy across implementations for a matched comparison. By default backend2 stops at 30 s and restarts at 45 s. For an additional selected-victim source-hash experiment use `--victim selected` on **both** implementations. Those data belong in a separate group.
+
+Python's observed DOWN and UP come from its unbuffered health-transition log. HAProxy's come from the stats socket. Both use the same polling loop, command timestamps, success-body checks, phase boundaries and process CPU measurement. HAProxy frontend session counts are available only from its stats socket. In every run, the validator checks that new successful requests during the DOWN window reached surviving backends.
+
+For an unprivileged loopback measurement with real application stops, run `python3 tools/benchmark/failure.py --backend local --implementation python --algo rr --concurrency 50 --repeats 3 --output /tmp/slb-outages`. This exercises the timing and failure counters with development services on loopback; it is a separate workload from the routed Docker trial.

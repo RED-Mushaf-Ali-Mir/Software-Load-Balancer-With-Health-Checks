@@ -35,6 +35,18 @@ class Measurements(unittest.TestCase):
         self.assertEqual(trace, [dict(phase="down",accepted_phase="detecting",status=503,
                                       server="backend2",termination="SC",retries="3",count=1)])
 
+    def test_python_health_log_tracks_down_and_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "health.log"
+            host, port = failure.UPSTREAMS[1]
+            path.write_text(f"[12:00:03] [health] {host}:{port} is DOWN (3 failures)\n")
+            health, sessions = failure.snapshot(path)
+            self.assertEqual(health, {"backend1": "UP", "backend2": "DOWN", "backend3": "UP"})
+            self.assertIsNone(sessions)
+            with path.open("a") as stream:
+                stream.write(f"[12:00:15] [health] {host}:{port} is UP\n")
+            self.assertEqual(failure.snapshot(path)[0]["backend2"], "UP")
+
     def test_selection(self):
         self.assertEqual(failure.select_victim("backend2", "rr", []), "backend2")
         self.assertEqual(failure.select_victim("selected", "iphash", ["backend1"] * 3), "backend1")

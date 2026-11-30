@@ -127,17 +127,19 @@ def render(folder, check_only=False):
                 timeline += (f"<li>{observation['t_s']:.3f} s · {display(observation['health'])}"
                              f" · subsequent errors {display(failures)}</li>")
             timeline += "</ol></details>"
+        impl = escape(data.get("implementation", "haproxy"))
+        sessions = data.get("frontend_sessions_p50")
+        session_text = (f" · frontend sessions (p05 / median) {data['frontend_sessions_p05']:.0f} / {sessions:.0f}"
+                        if sessions is not None else "")
         sections.append(
             f"<section><h2>{data['concurrency']} concurrent requests</h2>"
             f"<p>Victim {escape(data.get('victim', 'backend2'))} · repetition {data.get('repetition', 1)} · {escape(data.get('network_profile', 'loopback'))}</p>"
-            f"<p>HAProxy {escape(data['algorithm'])} · {escape(data['backend'])} backends · "
+            f"<p>{impl} {escape(data['algorithm'])} · {escape(data['backend'])} backends · "
             f"{data['duration_s']:.2f} seconds</p>"
             f"<p>Down detected in {data['down_s']-data['stop_s']:.2f} s · "
             f"Up detected in {data['up_s']-data['restart_s']:.2f} s · "
-            f"HAProxy CPU {data['lb_cpu_percent']:.1f}% of one core</p>"
-            f"<p>Minimum sampled outstanding requests {data['min_sampled_in_flight']} · "
-            f"HAProxy frontend sessions (p05 / median) {data['frontend_sessions_p05']:.0f} / "
-            f"{data['frontend_sessions_p50']:.0f}</p>"
+            f"Proxy CPU {data['lb_cpu_percent']:.1f}% of one core</p>"
+            f"<p>Minimum sampled outstanding requests {data['min_sampled_in_flight']}{session_text}</p>"
             f"{timeline}<div><table>{table}</table></div><p><a href='{path.stem}.csv'>Phase CSV</a> · "
             f"<a href='{path.name}'>Full metrics (JSON)</a></p></section>"
         )
@@ -146,11 +148,11 @@ def render(folder, check_only=False):
     if any(parent.name == "submitted-46240895411" for parent in (folder, *folder.parents)):
         raise ValueError("Use --check for the immutable submitted dataset")
     html = """<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>HAProxy failure experiment</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Load balancer failure experiment</title>
 <style>body{font:16px/1.5 system-ui;color:#172532;margin:2rem auto;max-width:76rem;padding:0 1rem}
 section{border-top:2px solid #35725f;margin:2rem 0}div{overflow:auto}table{border-collapse:collapse}
 td,th{padding:.45rem .65rem;text-align:right;border-bottom:1px solid #ccd5d2}th:first-child,td:first-child{text-align:left}</style>
-<h1>HAProxy failure experiment</h1><p>Baseline failures precede the stop command. DOWN and UP times are polling observations.
+<h1>Load balancer failure experiment</h1><p>Baseline failures precede the stop command. DOWN and UP times are polling observations.
 Phase totals use request completion time. Rates and latency percentiles use successful responses.</p>"""
     if runs:
         summary = summarize(runs)
@@ -187,8 +189,12 @@ def matrix_report(folder):
     actual = {(r["network_profile"], r["algorithm"], r["concurrency"], r["repetition"]) for r in runs}
     if actual != expected or len(runs) != len(expected):
         raise ValueError("Expected exactly three repetitions of all 27 routed configurations")
+    implementations = {r["implementation"] for r in runs}
+    if implementations not in ({"haproxy"}, {"python"}):
+        raise ValueError("Summarize one load balancer per matrix")
+    name = "HAProxy" if implementations == {"haproxy"} else "Python"
     if any(r["target_duration_s"] != 60 or r["backend"] != "docker" or r["victim"] != "backend2"
-           or r["implementation"] != "haproxy" or r["victim_policy"] != "backend2" for r in runs):
+           or r["victim_policy"] != "backend2" for r in runs):
         raise ValueError("Unexpected routed workload identity")
     with (folder / "statistics.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator="\n")
@@ -211,7 +217,7 @@ def matrix_report(folder):
     axes[0,0].set_ylabel("Successful requests/s")
     axes[1,0].set_ylabel("p95 latency (ms)")
     axes[0,0].legend()
-    fig.suptitle("Routed HAProxy failure trials · mean ± sample SD across three runs")
+    fig.suptitle(f"Routed {name} failure trials · mean ± sample SD across three runs")
     fig.savefig(folder / "performance.png", dpi=160)
     plt.close(fig)
 

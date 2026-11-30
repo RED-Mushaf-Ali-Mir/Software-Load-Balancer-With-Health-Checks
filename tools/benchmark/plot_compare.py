@@ -117,11 +117,11 @@ def draw(rows, output, required_repeats):
                      if any(r['algorithm'] == key for r in rows)]
     width = {1: 7.2, 2: 10, 3: 13.5}[len(present_algos)]
     metrics = [
-        ('throughput', 'throughput_mean', 'throughput_sd', 'Successful requests per second', 'Higher is better'),
-        ('latency_p95', 'p95_ms_mean', 'p95_ms_sd', 'Mean of per-run p95 latency (ms)', 'Lower is better'),
-        ('failure_rate', 'failure_pct_mean', 'failure_pct_sd', 'Failed requests (%)', 'Lower is better'),
+        ('throughput', 'throughput_mean', 'throughput_sd', 'Successful requests per second'),
+        ('latency_p95', 'p95_ms_mean', 'p95_ms_sd', 'Mean of per-run p95 latency (ms)'),
+        ('failure_rate', 'failure_pct_mean', 'failure_pct_sd', 'Failed requests (%)'),
     ]
-    for slug, avg, sd, ylabel, direction in metrics:
+    for slug, avg, sd, ylabel in metrics:
         fig, axs = plt.subplots(1, len(present_algos), figsize=(width, 4.6), layout='constrained', sharey=True, squeeze=False)
         axs = axs[0]
         for ax, (algo, title) in zip(axs, present_algos):
@@ -151,7 +151,7 @@ def draw(rows, output, required_repeats):
             status = f'PARTIAL MATRIX: shown cells have >= {required_repeats} paired repetitions'
         else:
             status = f'{rows[0]["duration_s"]} s per run, >= {required_repeats} paired repetitions'
-        fig.suptitle(f'Custom Python load balancer vs HAProxy — {direction}\n{status}')
+        fig.suptitle(f'Python vs HAProxy · steady-state {ylabel.lower()}\n{status} · error bars show one sample SD where n > 1', fontsize=13)
         path = output / (slug + '.png')
         fig.savefig(path, dpi=160, bbox_inches='tight')
         plt.close(fig)
