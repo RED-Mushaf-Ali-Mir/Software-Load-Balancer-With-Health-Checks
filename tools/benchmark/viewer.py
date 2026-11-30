@@ -47,10 +47,36 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def open_browser(url):
+    if os.getenv("SSH_CONNECTION") or os.getenv("SSH_TTY"):
+        return
+    command = ["xdg-open", url]
+    if os.geteuid() == 0:
+        uid = os.getenv("SUDO_UID", "")
+        if not uid.isdecimal() or int(uid) == 0:
+            return
+        runtime = f"/run/user/{int(uid)}"
+        if not Path(runtime, "bus").is_socket():
+            return
+        # Use the desktop user's session environment and default browser.
+        command = ["sudo", "-n", "-H", "-u", f"#{uid}", "env",
+                   f"XDG_RUNTIME_DIR={runtime}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus",
+                   "systemd-run", "--user", "--quiet", "--collect", "--", *command]
+    elif not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        return
+    try:
+        subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        print("Open the printed URL in your browser.", flush=True)
+
+
 def main(profile):
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        print(f"Open http://127.0.0.1:{server.server_port} · Ctrl+C closes the viewer", flush=True)
+        url = f"http://127.0.0.1:{server.server_port}"
+        print(f"Open {url} · Ctrl+C closes the viewer", flush=True)
+        threading.Thread(target=open_browser, args=(url,), daemon=True).start()
         with subprocess.Popen(["bash", "tools/benchmark/routed.sh", profile, "--presentation"],
                               env=dict(os.environ, SLB_VISUAL="1"), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, start_new_session=True) as run:
