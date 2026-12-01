@@ -2,6 +2,9 @@
 import asyncio                     # UNCHANGED
 from dataclasses import dataclass  # UNCHANGED
 import argparse                    # UNCHANGED
+import os
+import sys
+VISUAL = os.getenv("SLB_VISUAL") == "1"
 import zlib                        # UNCHANGED
 import time                        # NEW (D2): time.monotonic() to time each request
 from datetime import datetime      # UNCHANGED
@@ -159,6 +162,8 @@ async def watch(backend, interval, fail_threshold, timeout):   # UNCHANGED (whol
     fails = 0
     while True:
         ok = await check_once(backend, timeout)
+        if VISUAL:
+            print(f"Probe proxy GET /health {backend.name} {'OK' if ok else 'failed'}", file=sys.stderr, flush=True)
         if ok:
             fails = 0
             if not backend.healthy:
@@ -216,25 +221,58 @@ def build_upstream_request(lines, body):
     out.append(b"Connection: close")
     return b"\r\n".join(out) + b"\r\n\r\n" + body
 
+def complete_chunks(body):
+    """Check chunk boundaries before reusing the downstream connection."""
+    offset = 0
+    while True:
+        end = body.find(b"\r\n", offset)
+        if end < 0:
+            return False
+        size_text = body[offset:end].partition(b";")[0]
+        if not size_text or any(ch not in b"0123456789ABCDEFabcdef" for ch in size_text):
+            return False
+        size = int(size_text, 16)
+        offset = end + 2
+        if size == 0:
+            trailers = body[offset:].split(b"\r\n")
+            return trailers[-2:] == [b"", b""] and all(b":" in field for field in trailers[:-2])
+        if size > len(body) - offset or body[offset + size:offset + size + 2] != b"\r\n":
+            return False
+        offset += size + 2
+
+
 # NEW (K1): fix the backend's reply for a keep-alive client:
 # replace its Connection header, and add Content-Length if missing
-def rewrite_response(raw, keep_alive):
+def rewrite_response(raw, keep_alive, method=b"GET"):
     head, sep, body = raw.partition(b"\r\n\r\n")
     if not sep:
         return None                              # empty or broken reply → caller sends 502
     lines = head.split(b"\r\n")
     out = [lines[0]]
+    status_parts = lines[0].split()
+    if len(status_parts) < 2 or not status_parts[1].isdigit():
+        return None
+    bodyless = method == b"HEAD" or status_parts[1] in (b"204", b"304")
     has_length = has_chunked = False
     for line in lines[1:]:
         name = line.partition(b":")[0].strip().lower()
         if name in HOP_BY_HOP:
             continue
         if name == b"content-length":
+            value = line.partition(b":")[2].strip()
+            if not value.isdigit() or (not bodyless and (value.lstrip(b"0") or b"0") != str(len(body)).encode()):
+                return None
             has_length = True
         if name == b"transfer-encoding":
+            if line.partition(b":")[2].strip().lower().split(b",")[-1].strip() != b"chunked":
+                return None
             has_chunked = True
         out.append(line)
-    if not has_length and not has_chunked:
+    if (has_length and has_chunked) or (bodyless and body):
+        return None
+    if has_chunked and not bodyless and not complete_chunks(body):
+        return None
+    if not bodyless and not has_length and not has_chunked:
         out.append(b"Content-Length: " + str(len(body)).encode())
     out.append(b"Connection: keep-alive" if keep_alive else b"Connection: close")
     return b"\r\n".join(out) + b"\r\n\r\n" + body
@@ -291,7 +329,17 @@ def make_handler(balancer, opts):
                 if length < 0 or length > MAX_BODY:
                     await send_error(client_writer, "413 Payload Too Large", "Body too large")
                     break
-                body = await client_reader.readexactly(length) if length else b""
+                body = bytearray()
+                while len(body) < length:
+                    try:
+                        chunk = await asyncio.wait_for(
+                            client_reader.read(min(65536, length - len(body))), opts["idle_timeout"])
+                    except asyncio.TimeoutError:
+                        await send_error(client_writer, "408 Request Timeout", "Request body timed out")
+                        return
+                    if not chunk:
+                        return
+                    body.extend(chunk)
                 keep_alive = wants_keep_alive(lines[0], headers)
 
                 # 3. UNCHANGED logic: pick, 503 if nobody healthy
@@ -302,6 +350,10 @@ def make_handler(balancer, opts):
                     break
 
                 # 4. CHANGED: forward via forward(), and time it (NEW, D2)
+                if VISUAL:
+                    rid = headers.get(b"x-slb-request", b"")
+                    if rid.isdigit() and len(rid) <= 3:
+                        print(f"Trace {rid.decode()} proxy chose {backend.name}", file=sys.stderr, flush=True)
                 backend.active += 1                               # UNCHANGED
                 backend.total += 1                                # UNCHANGED
                 start = time.monotonic()                          # NEW (D2)
@@ -320,7 +372,7 @@ def make_handler(balancer, opts):
                 backend.observe((time.monotonic() - start) * 1000, opts["alpha"])   # NEW (D2)
 
                 # 5. NEW (K1): rewrite headers and send the reply
-                response = rewrite_response(raw, keep_alive)
+                response = rewrite_response(raw, keep_alive, lines[0].split(b" ", 1)[0])
                 if response is None:
                     await send_error(client_writer, "502 Bad Gateway",
                                      f"Bad reply from {backend.name}")

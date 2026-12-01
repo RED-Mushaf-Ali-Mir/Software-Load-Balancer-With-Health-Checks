@@ -1,47 +1,52 @@
-# Software Load Balancer with Health Checks
+<h1 align="center">Software Load Balancer with Health Checks</h1>
+<p align="center"><strong>CS3001 Computer Networks</strong><br>Abbas Ahmed · Aazan Noor Khuwaja · Mushaf Ali Mir</p>
+<p align="center"><a href="#instructor-presentation">Run the presentation</a> · <a href="#manual-network-walkthrough">Manual network walkthrough</a> · <a href="docs/benchmark/evidence/README.md">View results</a> · <a href="docs/report/project.pdf">Read the report</a></p>
 
-Computer Networks (CS3001) team project · **Mushaf Ali Mir, Aazan Noor Khuwaja, Abbas Ahmed**
+## How a request travels
 
-A custom Python asyncio HTTP load balancer with active health checks, tested against HAProxy using three backends with configurable request latency. The project also contains a routed Linux test topology and reproducible performance/failure measurements.
-
-**Status:** implementation and HAProxy reference tests have been exercised; **final cross-implementation routed/failure validation, team integration and PR review are still pending**. See [benchmark methodology](docs/benchmark/methodology.md). A completed test is not evidence of an untested configuration.
-
-## Architecture
+A client sends HTTP requests to one frontend. The Python proxy selects a healthy backend. Stop one Docker service and the same client continues through the two survivors after the proxy detects the failure. Restore the service and it rejoins rotation.
 
 ```text
-Client traffic
-    ├── :8080  Python asyncio proxy (src/proxy.py)
-    └── :8081  HAProxy reference (backends/haproxy/*.cfg)
-                          │
-               ┌──────────┼──────────┐
-               ▼          ▼          ▼
-        backend1:9001 backend2:9002 backend3:9003
-           0 ms        100 ms      500 ms
-                GET / → Hello from backendN
-                GET /health → 200 OK (no artificial delay)
+client ── first TCP connection ──► Python proxy
+                                      └── second TCP connection ──► r1 ──► r2 ──► selected Docker backend
 ```
 
-Both balancers offer **round robin**, **least connections**, and **client-IP/source hash**. Health checks run approximately once per second and mark a server DOWN after three failed checks; one successful check restores it. The lab closes connections rather than using keep-alive. The unequal delays are intentional; IP-hash from one local source can concentrate requests on one backend.
+[Command flowchart](docs/presentation-flow.md) · [Shared interface contract](docs/interfaces.md)
 
-## Repository map
+## Instructor presentation
 
-| Directory | Responsibility |
+### 1. Prepare the Linux host
+
+Use a Linux host with a working Docker daemon and permission to create network namespaces. On Ubuntu, the following packages supply the other presentation and benchmarking tools. Docker must be installed and running separately. The viewer uses Python's standard library and your browser.
+
+```bash
+sudo apt install python3 python3-yaml iproute2 iputils-ping util-linux procps gawk curl haproxy tcpdump
+```
+
+### 2. Check the environment and launch
+
+Run these commands from the repository root. The first checks prerequisites. The second starts the isolated topology, services and local viewer.
+
+```bash
+sudo ./tools/benchmark/routed.sh normal --check-only
+sudo ./tools/benchmark/routed.sh normal --presentation --visual
+```
+
+On a local Linux desktop, the viewer attempts to open your default browser. If a tab does not open, use the printed loopback URL. The first run builds the backend image and may need internet access to obtain its base image and Nginx. Later stages create an isolated copy of the network. Select a request to follow the client, proxy, Nginx and backend app. Replay its recorded steps, expand health probes or watch the reply counts change. The Live measurements panel updates throughput and p95 after each successful reply and shows elapsed time to observed DOWN and UP. Each sample shows its request ID and latency. Below it, Saved measurements shows the earlier graphs, workloads and timed trial totals. Closing the browser leaves the terminal run going. Omit `--visual` for the terminal-only presentation.
+
+### 3. Verify failover and recovery
+
+| What you see | Why it matters |
 |---|---|
-| `src/` | Mushaf's Python load balancer and supporting code |
-| `network/` | Abbas's topology, namespace setup, routing and netem scripts |
-| `backends/nginx/` | Three Dockerized Nginx + Python test services, driven by environment variables |
-| `backends/haproxy/` | HAProxy configurations for the three algorithms |
-| `tools/benchmark/` | Paired baseline runner, failure runner, checks, statistics, plots and tests |
-| `scripts/` | Local offline/live checks and orchestration for baseline comparisons |
-| `docs/interfaces.md` | Shared integration contract (coordinate changes with the team) |
-| `docs/benchmark/` | Measurement methods, latest findings and integration handoff |
-| `results/benchmarks/` | Historical/published datasets and locally generated measurements |
+| Environment and network checks pass | The client and LB can reach the backend network across the two routers. |
+| Healthy batch: 2 / 2 / 2 | Six requests share all three Docker services. |
+| Stop backend2, then DOWN: 3 / 0 / 3 | The network holder stays alive. Three failed health probes remove the application from rotation. |
+| Restart backend2, then UP: 2 / 2 / 2 | One successful probe restores it to rotation. |
+| Cleanup and final result | The launcher removes its own temporary services, holders and image. With the visual view, press Enter when finished reviewing the result. |
 
-## Requirements
+[Manual network walkthrough](#manual-network-walkthrough) · [Client capture](docs/packet-traces/client-http.pcapng) · [Upstream capture](docs/packet-traces/routed-http.pcapng)
 
-Ubuntu/Linux, Python 3.10+, HAProxy, and Docker for container-based experiments. The Python LB additionally requires **PyYAML** (`sudo apt install python3-yaml` on Ubuntu). Some routed tests require `iproute2`, `unshare`/`nsenter`, `tc` and root permissions. PNG baseline plots require Matplotlib (`sudo apt install python3-matplotlib`). The unit tests and read-only dataset validation use the standard library. Do not run two load balancers on the same port.
-
-## Quick start (local)
+## Run manually on localhost
 
 Run from the repository root. With no Docker, the development backends provide the same HTTP interface:
 
@@ -53,6 +58,7 @@ PORT=9003 NAME=backend3 DELAY_MS=500 python3 tools/dev_backend.py
 
 # Start custom proxy in a fourth terminal (requires PyYAML).
 python3 src/proxy.py --algo roundrobin   # or leastconn, iphash
+# Send the client request from another terminal while the proxy runs.
 curl -i http://127.0.0.1:8080/
 ```
 
@@ -61,10 +67,11 @@ Or, after starting the same backends, test HAProxy using a separate port:
 ```bash
 haproxy -c -f backends/haproxy/haproxy.cfg
 haproxy -db -f backends/haproxy/haproxy.cfg   # defaults to :8081
+# Use another terminal while HAProxy runs in the foreground.
 curl -i http://127.0.0.1:8081/health
 ```
 
-The backend containers can be started by the disposable `failure.py` runner; it manages its *own* temporary backend ports `19001`–`19003` and removes only its owned resources on exit. Do not run failure tests while teammates are using those same lab resources.
+The backend containers can be started by the disposable `failure.py` runner; it manages its *own* temporary backend ports `19001`–`19003` and removes only its owned resources on exit. Do not run failure tests while other processes are using those same lab resources.
 
 ## Verification and benchmarks
 
@@ -74,7 +81,11 @@ bash scripts/check_local.sh --offline
 
 # Live: additionally requires HAProxy and all three backends already on :9001–:9003.
 bash scripts/check_local.sh --live
+```
 
+### Compare algorithms and exercise failover
+
+```bash
 # Baseline only: two balancers, no induced backend failure.
 bash scripts/run_comparison.sh smoke
 # Full per-algorithm baseline (50/200/500, 60s, three pairs):
@@ -95,15 +106,123 @@ python3 tools/benchmark/plot_compare.py --duration 60 --repeats 3
 
 For a meaningful source-hash failure test, use `--algo iphash --victim selected` so the failed backend is the one actually selected by the source client. Detailed commands and requirements: [benchmark tools](tools/benchmark/README.md) and [methodology](docs/benchmark/methodology.md).
 
-## Evidence and limitations
+## Evidence and reproduction
 
-- An existing **81-trial routed HAProxy-only** matrix covers three network profiles × three algorithms × three loads × three repetitions. It **does not** measure the custom Python proxy under those routed conditions.
-- Local measurements include a **three-repeat, 60-second Round Robin baseline** at 50, 200 and 500 clients, plus **single 10-second tests** at 50 clients for Least Connections and IP Hash. These are not a complete three-algorithm baseline matrix.
-- High-concurrency tests recorded timeouts. The comparative report shows them; it should not be used to claim a universal performance winner.
-- A Docker failover diagnostic associates 502/503 errors with backend2 during the health-check detection window, with recovery verified. **Zero outage-time failures is not claimed.**
+The [compact evidence package](docs/benchmark/evidence/README.md) contains 54 steady-state measurements summarized by condition, six timed round-robin outage trials, three figures and one metrics table. These private-loopback figures refer to proxy revision `06f7ac9`. The working checkout adds HTTP framing and request-body timeout fixes. The [measurement inventory](docs/benchmark/inventory.md) records the version boundary and routed coverage.
 
-See [local findings](docs/benchmark/local-findings.md), [results index](results/benchmarks/README.md), [team interfaces](docs/interfaces.md).
+The [routed results](docs/benchmark/evidence/routed.csv) cover 81 Python trials and nine same-host HAProxy controls. To reproduce the full Python sweep, use a dedicated output directory outside the repo on the authorized Docker host. A sweep has 81 timed minutes plus setup and verification overhead. Audit mode reads saved trials. Run mode fills missing repetitions.
 
-## Team ownership
+```bash
+python3 tools/benchmark/routed_matrix.py "$HOME/slb-results/routed-python"
+sudo bash -c 'ulimit -Sn 65536 && exec python3 tools/benchmark/routed_matrix.py "$1" --run' bash "$HOME/slb-results/routed-python"
+```
 
-`src/`, `network/`, and the shared interface contract remain teammate-owned. Coordinate any changes before integration. Preserved older datasets may use different methodologies. Report actual observations and environment limits; the final report should follow the course's disclosure requirements.
+[Benchmark methodology](docs/benchmark/methodology.md) · [HAProxy comparison tools](tools/benchmark/README.md)
+
+## Troubleshooting
+
+| Symptom | First check |
+|---|---|
+| Unknown presentation flag | Check `pwd` and confirm this checkout contains `tools/benchmark/presentation.py`. |
+| Docker access denied | Run `sudo docker info` on the presentation host. |
+| Topology check failed | Read the first FAIL line. In a manual lab, inspect the indicated address, route or bridge using the [network guide](network/README.md). |
+| Ping passes, HTTP fails | In the manual lab, check `sudo ip netns exec backend1 ss -ltn`. In the Docker run, check the failed container startup or health stage in the terminal. |
+| Interrupted run | Read the cleanup result. Inspect any reported container ID or image by name. The launcher uses a unique image per run. |
+
+## Repository map
+
+| Directory | Responsibility |
+|---|---|
+| `src/` | Python load balancer and supporting code |
+| `network/` | Topology, namespace setup, routing and netem scripts |
+| `backends/nginx/` | Three Dockerized Nginx + Python test services, driven by environment variables |
+| `backends/haproxy/` | HAProxy configurations for the three algorithms |
+| `tools/benchmark/` | Paired baseline runner, failure runner, checks, statistics, plots and tests |
+| `scripts/` | Local offline/live checks and orchestration for baseline comparisons |
+| `docs/interfaces.md` | Shared integration contract |
+| `docs/benchmark/` | Measurement methods, latest findings and coverage |
+| `docs/benchmark/evidence/` | Saved graphs and compact results tables for the instructor |
+| `docs/packet-traces/` | Client and router packet samples for inspection in Wireshark |
+| `docs/report/` | Six-page report and annotated screenshots |
+| `results/benchmarks/` | Historical/published datasets and locally generated measurements |
+
+## Manual network walkthrough
+
+<details>
+<summary>Start the services, inspect the network and clean up</summary>
+
+For a manual rehearsal without Docker, the following steps use the development backend directly inside the backend namespaces. Each terminal exposes one part of the request path.
+
+
+Run from the repository root on Linux. The proxy needs Python with PyYAML.
+For a fresh lab follow the [network setup instructions](network/README.md).
+For an existing lab, start with `sudo ./network/verify.sh`. All 34 checks should pass.
+
+### Start the services
+
+Use a separate terminal for each line so you can stop one backend with Ctrl+C and watch the others keep working.
+If an older backend is still running, stop it in its terminal before restarting it.
+Each service listens on its own namespace address so the LB can reach it.
+
+```bash
+sudo ip netns exec backend1 env BIND_HOST=10.10.3.11 PORT=9001 NAME=backend1 python3 -u tools/dev_backend.py
+sudo ip netns exec backend2 env BIND_HOST=10.10.3.12 PORT=9002 NAME=backend2 python3 -u tools/dev_backend.py
+sudo ip netns exec backend3 env BIND_HOST=10.10.3.13 PORT=9003 NAME=backend3 python3 -u tools/dev_backend.py
+```
+
+### Check each hop
+
+From another terminal, ask each backend for its name from the LB. This checks routing and the HTTP listeners together.
+
+```bash
+for endpoint in 10.10.3.11:9001 10.10.3.12:9002 10.10.3.13:9003; do
+  sudo ip netns exec lb curl --noproxy '*' -fsS --max-time 3 "http://$endpoint/"
+done
+```
+
+Start the proxy in the LB namespace. The manual config gives it the same addresses you just checked.
+
+```bash
+sudo ip netns exec lb "$(command -v python3)" -u src/proxy.py --algo roundrobin --config network/manual.yaml
+```
+
+In a separate terminal send six requests from the client. Each backend should answer twice.
+
+```bash
+for i in 1 2 3 4 5 6; do
+  sudo ip netns exec client curl --noproxy '*' -fsS --max-time 3 http://10.10.1.20:8080/
+done
+```
+
+Stop backend2 with Ctrl+C. Wait for DOWN in the proxy terminal, then repeat the six requests. Only backend1 and backend3 should answer. Restart backend2 using its original command, wait for UP, then repeat. All three should answer again.
+
+### Show the packets and measurements
+
+Open [the 40-packet trace](docs/packet-traces/routed-http.pcapng) in Wireshark. It was recorded on r1's transit interface during a private run of this topology, filtered to backend1 on TCP port 9001. Use **Analyze → Decode As → HTTP** for TCP port 9001 if needed. Filter on `http.request` and inspect the request URI. A request to `/` carries application traffic; the periodic request to `/health` checks whether the backend can serve traffic. Follow the application TCP stream to see the backend name in its reply. The upstream source IP is the LB, 10.10.1.20.
+
+For the current measurements, open the [three figures and compact results table](docs/benchmark/evidence/README.md). The coverage line gives the number of completed conditions.
+
+For the throughput and latency figures, compare the two implementations at the same algorithm and client count. The bars show means across three repetitions; the error bars show run-to-run spread. Read the error percentage alongside throughput. On the failure timeline, point to the interval from stop to DOWN and the interval from restart to UP. The routed Docker demonstration and these timed private-loopback trials use different network paths.
+
+If asked about the other algorithms, least connections chooses the healthy backend with the fewest active requests and uses total requests to break ties. IP hash starts from a hash of the client's source IP, so one client can keep reaching the same backend. Sequential requests from one client can illustrate affinity; competing in-flight requests are needed to illustrate least connections.
+
+### Diagnose and clean up
+
+If ping works but a direct request fails, inspect the listener with `sudo ip netns exec backend1 ss -ltn`. Expect 10.10.3.11:9001. A loopback address means the backend is listening only inside its own namespace.
+
+On the demo host, Docker's host firewall blocked forwarding on both lab bridges. Two temporary host rules allowed traffic within br-client and br-backend. Keep them for the session. If you added those rules, remove each once after stopping the services with Ctrl+C:
+
+```bash
+sudo iptables -D FORWARD -i br-client -o br-client -j ACCEPT
+sudo iptables -D FORWARD -i br-backend -o br-backend -j ACCEPT
+```
+
+When finished with the lab, run `sudo ./network/teardown.sh`.
+
+#### Follow one request in the live viewer
+
+Select **Request 4** to see the client send GET /, the proxy choose an upstream, the backend app receive and write its reply, the Nginx access record and the client receive the backend name. Steps appear as each process reports them. Docker log delivery can lag the client reply. Replay shows the recorded observations at reading speed. The router labels show the configured route. Open the packet traces to inspect individual packets.
+
+Expand **Health probes** to see startup checks, periodic probe outcomes and health transitions. Only application replies fill the three live bars. The saved throughput, latency and failure figures summarize earlier benchmark runs.
+
+</details>

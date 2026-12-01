@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routed load balancer · CS3001</title>
+<style>
+:root{color-scheme:light;--ink:#183b43;--muted:#46616a;--line:#c3cfca;--green:#146453;--paper:#f7f8f3}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.55 system-ui,sans-serif}
+main{max-width:72rem;margin:auto;padding:clamp(1rem,4vw,3rem)}header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+h1{font-size:clamp(2rem,5vw,3.9rem);line-height:1.05;letter-spacing:-.04em;margin:.35em 0}
+h2{font-size:1.35rem;margin:.2em 0 .65em}section{border-top:1px solid var(--line);padding:1.2rem 0}
+output{background:#e4eee8;padding:.45rem .8rem;border-radius:5px}small,p{color:var(--muted)}small{display:block}
+.stages,.path{display:flex;gap:.45rem;align-items:stretch;flex-wrap:wrap}.stages{margin:.7rem 0 1.4rem;list-style:none;padding:0}
+.stages li{background:#e8ece7;padding:.35rem .65rem;border-bottom:3px solid #a6b6b1}.stages li[data-state=passed]{border-color:var(--green)}
+.stages li[data-state=active]{border-color:#bc7417}.stages li[data-state=failed]{border-color:#a33136}
+.path article,.node{background:white;border:1px solid var(--line);border-radius:.4rem;padding:.7rem 1rem}
+.path article{flex:1;min-width:8rem}.arrow{align-self:center}.path b,.node b{display:block}
+.nodes{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem}.node.active{outline:2px solid var(--green);background:#edf5ef}
+.node.down{border:2px dashed #a33136}.count{font-size:2rem;font-weight:650}.node small{font-size:.82rem}
+table{border-collapse:collapse;margin:1rem 0;text-align:left}td,th{padding:.25rem .9rem;border-bottom:1px solid var(--line)}
+ol#history{max-height:15rem;overflow:auto;background:white;padding-block:.5rem}img{width:100%;max-width:55rem}summary{cursor:pointer;font-weight:600}
+@media(max-width:560px){.nodes{grid-template-columns:1fr}.path article{flex:1 1 40%}.arrow{display:none}td,th{padding:.25rem .4rem}}
+.stack{display:flex;width:min(23rem,100%);height:1rem;margin:.25rem 0;background:#eee}
+.stack span:nth-child(1){background:#146453}.stack span:nth-child(2){background:#4982ab}.stack span:nth-child(3){background:#ce913e}
+#network-chart meter,#errors-chart meter{display:block;width:100%}
+</style>
+<main><header><h1>Routed load balancer</h1><output id="status" aria-live="polite">Waiting for the launcher</output></header>
+<ol class="stages" id="stages" aria-label="Run stages"></ol>
+<section><h2>Configured request path</h2>
+<div class="path">
+<article><b>Client</b><small>10.10.1.10</small></article><span class="arrow">→</span>
+<article><b>Python proxy</b><small>10.10.1.20:8080</small></article><span class="arrow">→</span>
+<article><b>Router 1 → Router 2</b><small>10.10.12.0/30 transit</small></article><span class="arrow">→</span>
+<article><b>Docker services</b><small>Nginx :80 → Python app :8000</small></article></div>
+<p>The proxy opens a second TCP connection. The backend identifies itself in the HTTP reply.</p></section>
+<section><h2 id="phase">Client replies</h2><div id="nodes" class="nodes"></div>
+<small>The highlight follows the service named in the latest successful reply. Each batch starts at zero.</small>
+<table hidden id="batches"><caption>Completed batches</caption><thead><tr><th>Phase</th><th>B1</th><th>B2</th><th>B3</th></tr></thead><tbody></tbody></table></section>
+<section><h2>Follow a request</h2>
+<label>Application request <select id="request"><option value="">Follow latest</option></select></label>
+<button id="replay" type="button">Replay steps</button>
+<ol id="steps"></ol>
+<details><summary>Health probes (<span id="probe-count">0</span>)</summary><ol id="probes"></ol></details></section>
+<section><details><summary>Live events</summary><ol id="history"></ol></details></section>
+<section><h2>Live measurements</h2><p>Routed Python proxy · round robin · one sequential client · six requests per phase.
+Throughput counts successful replies per elapsed batch second. Client p95 includes starting curl in the namespace. Values update after each successful reply.</p>
+<table><caption>Current run · phase-to-date</caption><thead><tr><th>Phase</th><th>Replies</th><th>Requests/s</th><th>p95 (ms)</th><th>Elapsed (s)</th></tr></thead><tbody id="measurements"></tbody></table>
+<p id="latest-measure">Waiting for the first measured reply.</p>
+<p id="timings">Waiting for backend2 stop and restart.</p></section>
+<section><h2>Saved measurements</h2>
+<p>Each timed trial below ran for 60 seconds. Totals sum the measurement windows and exclude setup, warm-up and cleanup.</p>
+<table><caption>Recorded benchmark coverage</caption><thead><tr><th>Experiment</th><th>Algorithms and clients</th><th>Trials</th><th>Timed total</th></tr></thead><tbody>
+<tr><td>Loopback steady state · Python and HAProxy</td><td>Round robin, least connections, IP hash · 50, 200, 500</td><td>54</td><td>54 min</td></tr>
+<tr><td>Loopback outage · Python and HAProxy</td><td>Round robin · 50</td><td>6</td><td>6 min</td></tr>
+<tr><td>Corrected proxy loopback control · Python and HAProxy</td><td>Round robin · 50</td><td>6</td><td>6 min</td></tr>
+<tr><td>Routed Python · three network profiles</td><td>All three algorithms · 50, 200, 500</td><td>81</td><td>81 min</td></tr>
+<tr><td>Routed HAProxy · same-host controls</td><td>Round robin · 50 across three profiles</td><td>9</td><td>9 min</td></tr>
+<tr><td>Historical routed HAProxy · separate hosts/series</td><td>All three algorithms · 50, 200, 500 across three profiles</td><td>81</td><td>81 min</td></tr>
+</tbody></table>
+<p>Separate 14-second source-hash diagnostics stopped the backend selected by the client. The 60-second trials above supply the comparison figures and tables.</p>
+<p id="evidence-status" role="status"></p>
+<details open><summary>Which backends served the requests?</summary>
+<p>Python, steady-state loopback. Each bar shows the mean share of successful replies across three runs. Segments run from backend1 to backend3.</p>
+<label>Concurrent clients <select id="load"><option>50</option><option selected>200</option><option>500</option></select></label>
+<table><thead><tr><th>Algorithm</th><th>Successful replies by backend</th></tr></thead><tbody id="distribution"></tbody></table></details>
+<details><summary>Steady-state throughput and p95 · three runs per bar</summary>
+<img src="/throughput.png" alt="Successful requests per second for each algorithm and load">
+<img src="/latency_p95.png" alt="95th percentile latency for each algorithm and load"></details>
+<details><summary>Loopback outage · stop, DOWN, restart and UP</summary>
+<img src="/failure-timeline.png" alt="Backend2 outage timeline for the six round-robin trials">
+<p>Failed requests by completion phase. Percentages pool all requests within each phase across three 50-client runs per implementation. Counts are totals.</p>
+<table><thead><tr><th>Phase</th><th>Python</th><th>HAProxy</th></tr></thead><tbody id="errors-chart"></tbody></table></details>
+<details open><summary>How did network conditions affect throughput?</summary>
+<p>Same host, routed round robin, 50 clients. Mean successful requests/s over three 60-second outage runs per profile.</p>
+<table><thead><tr><th>Implementation</th><th>Normal</th><th>Delay</th><th>Bandwidth</th></tr></thead><tbody id="network-chart"></tbody></table></details>
+</section></main>
+<script>
+function barCell(row,value,max,label){
+ const cell=row.insertCell(),bar=document.createElement('meter');
+ bar.max=max;bar.value=value;bar.setAttribute('aria-hidden','true');
+ cell.append(bar,document.createTextNode(label));
+}
+async function drawEvidence(){
+ const response=await fetch('/evidence');
+ if(!response.ok)throw Error();
+ const {metrics,routed}=await response.json();
+ const load=document.querySelector('#load'), distribution=document.querySelector('#distribution');
+ function drawDistribution(){
+   distribution.replaceChildren();
+   for(const [algo,name] of [['rr','Round robin'],['leastconn','Least connections'],['iphash','IP hash']]){
+     const data=metrics.find(r=>r.test==='steady' && r.method==='python' && r.algo===algo && r.clients===load.value);
+     const row=distribution.insertRow();row.insertCell().textContent=name;
+     const cell=row.insertCell(),stack=document.createElement('div');stack.className='stack';
+     const labels=[];
+     for(const id of [1,2,3]){
+       const share=Number(data['backend'+id+'_pct']), segment=document.createElement('span');
+       segment.style.width=share+'%';stack.append(segment);labels.push('B'+id+' '+share.toFixed(1)+'%');
+     }
+     cell.append(stack,document.createTextNode(labels.join(' · ')));
+   }
+ }
+ load.onchange=drawDistribution;drawDistribution();
+ for(const [phase,name] of [['baseline','Healthy'],['detecting','Detecting'],['down','Down'],['recovering','Recovering'],['restored','Restored']]){
+   const row=document.querySelector('#errors-chart').insertRow();row.insertCell().textContent=name;
+   for(const method of ['python','haproxy']){
+     const data=metrics.find(r=>r.test==='outage' && r.phase===phase && r.method===method && r.algo==='rr' && r.clients==='50');
+     barCell(row,Number(data.error_pct),100,data.error_pct+'% · '+data.failed_total+' failed');
+   }
+ }
+ const controls=routed.filter(r=>r.algorithm==='rr' && r.concurrency==='50');
+ const max=Math.max(...controls.map(r=>Number(r.req_s_mean)));
+ for(const method of ['python','haproxy']){
+   const row=document.querySelector('#network-chart').insertRow();row.insertCell().textContent=method==='python'?'Python':'HAProxy';
+   for(const profile of ['normal','delay','bandwidth']){
+     const rate=Number(controls.find(r=>r.implementation===method && r.network_profile===profile).req_s_mean);
+     barCell(row,rate,max,rate.toFixed(1));
+   }
+ }
+}
+drawEvidence().catch(()=>{document.querySelector('#evidence-status').textContent='Saved charts unavailable. Check the benchmark CSV files in docs/benchmark/evidence.';});
+const counts=[0,0,0], probes=['waiting','waiting','waiting'];
+const stages=['Environment','Topology','Backends','Rotation','Failover','Cleanup'];
+const statusBox=document.querySelector('#status'), historyList=document.querySelector('#history');
+let seen=0, last=-1, stage=0;
+for(const name of stages){const el=document.createElement('li');el.textContent=name;document.querySelector('#stages').append(el);}
+function draw(){
+ const nodes=counts.map((count,i)=>{
+   const card=document.createElement('article');card.className='node'+(i===last?' active':'')+(probes[i]==='DOWN'?' down':'');
+   const title=document.createElement('b'),value=document.createElement('span'),state=document.createElement('small');
+   title.textContent='Backend '+(i+1);value.className='count';value.textContent=count;
+   state.textContent='10.10.4.'+[2,6,10][i]+':80 · health '+probes[i];
+   const bar=document.createElement('progress');bar.max=6;bar.value=count;
+   bar.setAttribute('aria-label','Backend '+(i+1)+' replies out of six');
+   card.append(title,value,bar,document.createTextNode(' replies'),state);return card;
+ });
+ document.querySelector('#nodes').replaceChildren(...nodes);
+}
+const requests=new Map(), picker=document.querySelector('#request');
+let replayTimer;
+function selected(){return picker.value || Array.from(requests.keys()).at(-1);}
+function steps(limit){
+ const list=document.querySelector('#steps');list.replaceChildren();
+ for(const step of (requests.get(selected()) || []).slice(0,limit)){
+   const row=document.createElement('li');row.textContent=step;list.append(row);
+ }
+}
+picker.onchange=()=>{clearInterval(replayTimer); replayTimer=null; steps();};
+document.querySelector('#replay').onclick=()=>{
+ clearInterval(replayTimer);
+ if(!selected())return;
+ picker.value=selected();
+ let n=1;steps(n);
+ replayTimer=setInterval(()=>{steps(++n);if(n>=requests.get(selected()).length){
+   clearInterval(replayTimer);replayTimer=null;
+ }},650);
+};
+const measurements=new Map(), transitions=new Map();
+function show(line){
+ if(line.startsWith('Measure ')){
+   const [phase,n,rate,p95,id,ms,elapsed]=line.slice(8).split('|');
+   measurements.set(phase,[n,Number(rate),Number(p95),elapsed]);
+   document.querySelector('#latest-measure').textContent='Latest sample: request '+id+' took '+ms+' ms ('+phase+').';
+   const body=document.querySelector('#measurements');body.replaceChildren();
+   for(const [label,values] of measurements){
+     const row=body.insertRow();row.insertCell().textContent=label;row.insertCell().textContent=values[0];
+     for(const index of [1,2]){
+       const cell=row.insertCell(),bar=document.createElement('meter');
+       bar.max=Math.max(1,...Array.from(measurements.values(),v=>v[index]));
+       bar.value=values[index];bar.setAttribute('aria-label',index===1?'Requests per second':'p95 milliseconds');
+       cell.append(bar,document.createTextNode(' '+values[index]));
+     }
+     row.insertCell().textContent=values[3];
+   }
+   return;
+ }
+ if(line.startsWith('Transition ')){
+   const [,state,seconds]=line.split(' ');
+   transitions.set(state,seconds);
+   document.querySelector('#timings').textContent=Array.from(transitions,([key,value])=>
+     (key==='DOWN'?'Stop to observed DOWN':'Restart to observed UP')+' · '+value+' s').join(' | ');
+   return;
+ }
+ const trace=line.match(/^Trace (\d+) (.+)$/);
+ if(trace){
+   const [,id,step]=trace;
+   if(!requests.has(id)){requests.set(id,[]);picker.add(new Option('Request '+id,id));}
+   const list=requests.get(id);
+   if(!list.includes(step))list.push(step);
+   if(!replayTimer)steps();
+   return;
+ }
+ if(line.startsWith('Probe ') || line.includes('[health]')){
+   const list=document.querySelector('#probes'),item=document.createElement('li');
+   item.textContent=line;list.append(item);
+   if(line.startsWith('Probe ')){
+     const count=document.querySelector('#probe-count');count.textContent=Number(count.textContent)+1;return;
+   }
+ }
+ const step=line.match(/^\[(\d)\/6\]/);
+ if(step){stage=Number(step[1])-1;const item=document.querySelector('#stages').children[stage];
+   item.dataset.state=line.includes('FAIL')?'failed':line.endsWith('PASS')?'passed':'active';
+   item.textContent=stages[stage]+' · '+item.dataset.state;statusBox.textContent=line;}
+ if(line.startsWith('Batch:')){counts.fill(0);last=-1;document.querySelector('#phase').textContent=line.slice(7)+' · client replies';}
+ const reply=line.match(/^Hello from backend([123])$/);if(reply){last=Number(reply[1])-1;counts[last]++;}
+ if(line.startsWith('[3/6] Three Docker health'))probes.fill('UP');
+ if(line.includes('[health]'))probes[1]=line.includes('is DOWN')?'DOWN':'UP';
+ const batch=line.match(/^(Healthy|Backend2 down|Recovered): (\d+) \/ (\d+) \/ (\d+)$/);
+ if(batch){const table=document.querySelector('#batches');table.hidden=false;const row=table.tBodies[0].insertRow();
+   for(const value of batch.slice(1))row.insertCell().textContent=value;}
+ if(line.startsWith('RESULT:'))statusBox.textContent=line;
+ const entry=document.createElement('li');entry.textContent=line;historyList.append(entry);historyList.scrollTop=historyList.scrollHeight;draw();
+}
+async function poll(){
+ try{const res=await fetch('/events');if(!res.ok)throw Error();
+   const lines=await res.json();for(const line of lines.slice(seen))show(line);seen=lines.length;
+ }catch{statusBox.textContent='Viewer disconnected · check the terminal';}
+ finally{setTimeout(poll,350);}
+}
+draw();poll();
+</script></html>

@@ -1,4 +1,5 @@
 server {
+    include /etc/nginx/slb-visual*.inc;
     listen 80;
     keepalive_timeout 0;
 

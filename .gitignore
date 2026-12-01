@@ -21,3 +21,6 @@ captures/
 *.swp
 *.swo
 .DS_Store
+
+# Local workspace backups and previous checkouts
+/local-archive/

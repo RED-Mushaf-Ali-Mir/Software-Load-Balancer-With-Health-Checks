@@ -2,7 +2,8 @@ FROM python:3.12-alpine
 
 RUN apk add --no-cache nginx
 
+COPY visual-log.conf /app/visual-log.conf
 COPY app.py /app/app.py
 COPY default.conf.template /etc/nginx/http.d/default.conf
 
-CMD ["sh", "-c", "python3 /app/app.py & exec nginx -g 'daemon off;'"]
+CMD ["sh", "-c", "if [ \"$SLB_VISUAL\" = 1 ]; then cp /app/visual-log.conf /etc/nginx/http.d/00-visual.conf && echo 'access_log /dev/stdout slb_request if=$slb_trace;' > /etc/nginx/slb-visual.inc; fi; python3 /app/app.py & exec nginx -g 'daemon off;'"]
