@@ -143,7 +143,8 @@ def main(context):
             wait_for(marker, lambda: marker in log.read_text())
             if VISUAL:
                 print(f"Transition {state} {time.monotonic() - action_start:.2f}", flush=True)
-            print(next(line for line in log.read_text().splitlines() if marker in line), flush=True)
+            else:
+                print(next(line for line in log.read_text().splitlines() if marker in line), flush=True)
             phase = "Backend2 down" if state == "DOWN" else "Recovered"
             batches[phase] = show_rotation(expected, phase)
         print("[5/6] Failure and recovery PASS", flush=True)

@@ -34,6 +34,12 @@ while IFS= read -r -d '' file; do bash -n "$file"; done \
 printf 'PASS: shell syntax\n'
 printf '\n=== Unit tests ===\n'
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/benchmark/tests -v
+if command -v node >/dev/null; then
+  node tools/benchmark/tests/viewer_health.cjs
+  echo "PASS: viewer maps health transitions for all three backends"
+else
+  echo "SKIP: viewer health test requires Node.js"
+fi
 printf '\n=== HAProxy configs ===\n'
 if command -v haproxy >/dev/null 2>&1; then
   for file in backends/haproxy/*.cfg; do haproxy -c -f "$file"; done

@@ -158,6 +158,12 @@ async def check_once(backend, timeout):          # UNCHANGED (whole function)
 def ts():                                        # UNCHANGED
     return datetime.now().strftime("%H:%M:%S.%f")[:-3]
 
+def report_health(message):
+    print(message)
+    if VISUAL:
+        print(message, file=sys.stderr, flush=True)
+
+
 async def watch(backend, interval, fail_threshold, timeout):   # UNCHANGED (whole function)
     fails = 0
     while True:
@@ -168,12 +174,12 @@ async def watch(backend, interval, fail_threshold, timeout):   # UNCHANGED (whol
             fails = 0
             if not backend.healthy:
                 backend.healthy = True
-                print(f"[{ts()}] [health] {backend.name} is UP")
+                report_health(f"[{ts()}] [health] {backend.name} is UP")
         else:
             fails += 1
             if fails >= fail_threshold and backend.healthy:
                 backend.healthy = False
-                print(f"[{ts()}] [health] {backend.name} is DOWN ({fails} failures)")
+                report_health(f"[{ts()}] [health] {backend.name} is DOWN ({fails} failures)")
         await asyncio.sleep(interval)
 
 

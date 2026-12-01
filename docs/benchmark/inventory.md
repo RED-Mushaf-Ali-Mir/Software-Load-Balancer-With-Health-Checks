@@ -34,3 +34,7 @@ Local control archive: `~/slb-final-control-rDILxavM/20261130_172802_bbb301/resu
 The separate submission archive `routed-measurements.tar.gz` holds the 90 new run JSONs and their 90 matching phase CSVs. All entries were verified against their originals. Its SHA-256 is `bce14e5ecf3500cd8706a2c2f773ca32d986e6aa986a40098643105c095ed1fa`.
 
 The request viewer adds optional proxy trace logging after the routed measurements. The archived runs identify the measured proxy by its recorded source digest.
+
+## Download and verify the raw measurements
+
+The [raw evidence folder](evidence/raw/) contains the historical trials, routed measurements and corrected loopback control. From that folder, run `sha256sum -c SHA256SUMS` before extracting the archives. The nine same-host HAProxy controls cover round robin at 50 clients only.

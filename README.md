@@ -2,6 +2,12 @@
 <p align="center"><strong>CS3001 Computer Networks</strong><br>Abbas Ahmed · Aazan Noor Khuwaja · Mushaf Ali Mir</p>
 <p align="center"><a href="#instructor-presentation">Run the presentation</a> · <a href="#manual-network-walkthrough">Manual network walkthrough</a> · <a href="docs/benchmark/evidence/README.md">View results</a> · <a href="docs/report/project.pdf">Read the report</a></p>
 
+| Contributor | Component |
+|---|---|
+| Abbas Ahmed | Routed topology, addressing and traffic shaping |
+| Mushaf Ali Mir | Python proxy, scheduling algorithms and health checks |
+| Aazan Noor Khuwaja | Docker backends, HAProxy reference and benchmark tooling |
+
 ## How a request travels
 
 A client sends HTTP requests to one frontend. The Python proxy selects a healthy backend. Stop one Docker service and the same client continues through the two survivors after the proxy detects the failure. Restore the service and it rejoins rotation.
@@ -12,6 +18,8 @@ client ── first TCP connection ──► Python proxy
 ```
 
 [Command flowchart](docs/presentation-flow.md) · [Shared interface contract](docs/interfaces.md)
+
+The Python proxy buffers each complete upstream response before replying to the client. This project evaluates small HTTP responses. Large downloads consume memory proportional to their size, and continuous response streams are outside the tested scope.
 
 ## Instructor presentation
 

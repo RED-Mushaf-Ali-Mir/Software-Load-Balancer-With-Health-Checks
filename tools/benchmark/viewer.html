@@ -118,6 +118,7 @@ async function drawEvidence(){
  }
 }
 drawEvidence().catch(()=>{document.querySelector('#evidence-status').textContent='Saved charts unavailable. Check the benchmark CSV files in docs/benchmark/evidence.';});
+const endpoints=["10.10.4.2:80","10.10.4.6:80","10.10.4.10:80"];
 const counts=[0,0,0], probes=['waiting','waiting','waiting'];
 const stages=['Environment','Topology','Backends','Rotation','Failover','Cleanup'];
 const statusBox=document.querySelector('#status'), historyList=document.querySelector('#history');
@@ -128,7 +129,7 @@ function draw(){
    const card=document.createElement('article');card.className='node'+(i===last?' active':'')+(probes[i]==='DOWN'?' down':'');
    const title=document.createElement('b'),value=document.createElement('span'),state=document.createElement('small');
    title.textContent='Backend '+(i+1);value.className='count';value.textContent=count;
-   state.textContent='10.10.4.'+[2,6,10][i]+':80 · health '+probes[i];
+   state.textContent=endpoints[i]+' · health '+probes[i];
    const bar=document.createElement('progress');bar.max=6;bar.value=count;
    bar.setAttribute('aria-label','Backend '+(i+1)+' replies out of six');
    card.append(title,value,bar,document.createTextNode(' replies'),state);return card;
@@ -203,7 +204,8 @@ function show(line){
  if(line.startsWith('Batch:')){counts.fill(0);last=-1;document.querySelector('#phase').textContent=line.slice(7)+' · client replies';}
  const reply=line.match(/^Hello from backend([123])$/);if(reply){last=Number(reply[1])-1;counts[last]++;}
  if(line.startsWith('[3/6] Three Docker health'))probes.fill('UP');
- if(line.includes('[health]'))probes[1]=line.includes('is DOWN')?'DOWN':'UP';
+ const health=line.match(/\[health\] (\S+) is (DOWN|UP)\b/);
+ if(health && endpoints.includes(health[1]))probes[endpoints.indexOf(health[1])]=health[2];
  const batch=line.match(/^(Healthy|Backend2 down|Recovered): (\d+) \/ (\d+) \/ (\d+)$/);
  if(batch){const table=document.querySelector('#batches');table.hidden=false;const row=table.tBodies[0].insertRow();
    for(const value of batch.slice(1))row.insertCell().textContent=value;}
